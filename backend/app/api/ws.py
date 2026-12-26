@@ -101,8 +101,8 @@ class SimulationSession:
         )
 
         await self.send_and_record(self.engine.snapshot_event())
-        for evt in self.engine.drain_events():
-            await self.send_and_record(evt)
+        # Initial boot SIEM logs are already embedded inside state_snapshot
+        self.engine.drain_events()
 
         self._loop_task = asyncio.create_task(self._run_loop())
 

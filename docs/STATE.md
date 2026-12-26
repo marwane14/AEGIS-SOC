@@ -5,9 +5,9 @@
 ---
 
 ## Phase active
-- **Phase 1 : Moteur de Simulation & Scénarios (Backend Core)** → **Terminée, auditée et poussée sur GitHub**
-- **Phase 2 : Interface SOC Tactique Temps Réel (Frontend Core)** → **En cours**
-- **Prochaine étape immédiate** : finaliser le frontend React 19 / TypeScript / Tailwind / Zustand et vérifier visuellement en 1080p.
+- **Phase 1 : Moteur de Simulation & Scénarios (Backend Core)** → **Terminée, auditée et poussée sur GitHub (`8d3836b`)**
+- **Phase 2 : Interface SOC Tactique Temps Réel (Frontend Core)** → **Terminée, vérifiée et poussée sur GitHub**
+- **Prochaine étape immédiate** : Lancer la **Phase 3 (Orchestration Multi-Agents Ollama Live `gemma4:12b` / `qwen3.5:4b`)** dans un nouveau tchat propre.
 
 ---
 
@@ -64,5 +64,20 @@
   - Correctifs ciblés : TTL/expiration HITL, anti-boucle `revoke_credentials` côté Blue en attente HITL, rejet propre des tool calls invalides/hors périmètre dans `AgentOrchestrator`, priorité cible interne côté Red.
 - **Tests & Qualité vérifiés** : `ruff check .` (0 erreur), `pytest` (**17/17 verts**, **91 %** de couverture sur `app/engine/`).
 
+## Ce qui a été livré en Phase 2 (Vérifié)
+- **Frontend `frontend/`** : React 19, TypeScript strict, Vite 6, Tailwind CSS v4, Zustand 5, Lucide Icons, Framer Motion, Vitest 3.
+- **Contrat strict & adaptateurs découplés** : `src/types/simulation.ts` aligné 1-pour-1 sur `backend/app/api/schemas.py`, `WebSocketAdapter` (Live FastAPI), `ReplayAdapter` (lecture JSON autonome avec timeline play/pause/seek/vitesse) et store centralisé `useSimulationStore`.
+- **Interface *Dark Tactical Command Center Premium* 100vh** :
+  - `TopCommandBar` : sélecteur de scénario, Lancer/Pause/Reprendre/Reset, vitesse (`0.5x`/`1x`/`2x`), bascule `HITL`, KPIs temps réel (DEFCON, SLA %, Menace, Pertes €, MTTD/MTTR, télémétrie LLM), menu **Maître du Jeu** (4 injections 1 clic), export/import Replay JSON et alertes sonores optionnelles.
+  - `AgentWarRoom` : onglets `Tous / Red / Blue`, blocs `thinking` dépliables, appels d'outils structurés, matrice MITRE ATT&CK Kill Chain.
+  - `TopologyCanvas` & `NodeInspectorDrawer` : topologie 8 nœuds alignée par zone (`ZONE DMZ`, `ZONE INTERNAL`, `ZONE RESTRICTED`), liens animés, 6 statuts visuels, inspection services/vulns/logs et 6 boutons d'Override Tactique.
+  - `SiemHitlPanel` : file d'approbation HITL avec compte à rebours d'expiration + flux SIEM/EDR filtrable (`Tout / Red / Blue / Tools`).
+  - `PostMortemModal` : score global, métriques finales, techniques MITRE observées, frise des décisions et export Markdown/JSON.
+- **Correctifs issus de l'inspection navigateur 1080p** : dédoublonnage `evt-0001` (backend `ws.py` + store frontend), alignement automatique des nœuds dans leur zone dédiée, élargissement du sélecteur de scénario, et élargissement des cartes SVG (`188×68`, seuil 25 car.) pour afficher intégralement les 8 libellés sans troncature.
+- **Vérifications finales** :
+  - Backend : `ruff check .` (0 erreur), `pytest` (**17/17 verts**, couverture moteur **91 %**).
+  - Frontend : `npm.cmd run typecheck` (0 erreur), `npm.cmd run test` (**4/4 verts**), `npm.cmd run build` (build `dist/` OK).
+  - Inspection visuelle 1920×1080 : **0 erreur console**, WebSocket sain, toutes les interactions validées.
+
 ## Points ouverts / Prérequis avant suite
-1. Lancement de la **Phase 2 (Frontend Core React 19 / TypeScript / Tailwind / Zustand)** connecté au backend Live.
+1. Lancement de la **Phase 3** (dans un nouveau tchat propre) : `OllamaProvider` natif (`/api/chat` avec `gemma4:12b` / `qwen3.5:4b`, `num_ctx=4096`, `num_predict=512`, `keep_alive=10m`, modèle unique résident en VRAM) + enregistrement de 1–2 replays JSON réels.

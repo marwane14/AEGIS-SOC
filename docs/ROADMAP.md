@@ -31,17 +31,17 @@ Développement structuré en 5 phases livrables et vérifiables. Aucune phase ne
 
 ---
 
-## Phase 2 — Interface SOC Tactique Temps Réel (Frontend Core)
+## Phase 2 — Interface SOC Tactique Temps Réel (Frontend Core) — Terminée
 *Prérequis machine : Node.js installé et vérifié (`node v26.15.1`, `npm 11.21.3`).*
-- [ ] Initialiser `frontend/` avec React 19, TypeScript, Vite, Tailwind CSS, Zustand, Lucide Icons, Framer Motion, Vitest
-- [ ] Implémenter le design system *Dark Tactical Command Center Premium* (`Inter` + `JetBrains Mono`)
-- [ ] Implémenter le layout 100vh : Top Command Bar (SLA %, Menace, Pertes €, MTTD/MTTR, télémétrie LLM), Agent War-Room (gauche, filtrable), Carte topologique interactive animée (centre), Flux SIEM & Approbations HITL (droite)
-- [ ] Implémenter les interactions « Maître du Jeu » : injections de crise en 1 clic, inspection d'un nœud (services, logs récents, statut, boutons d'Override Tactique), validation HITL
-- [ ] Implémenter l'écran de **Débriefing Post-Mortem** (vainqueur, score global, frise des décisions clés, techniques MITRE ATT&CK observées, export JSON / Markdown)
-- [ ] Implémenter `WebSocketAdapter` et `ReplayAdapter` (avec barre de lecture timeline)
-- [ ] Synchroniser strictement les types TypeScript avec les schémas Pydantic backend
-- [ ] *(Bonus si fluide)* Filtre rapide SIEM/War-Room, sauvegarde 1 clic en Replay JSON, indicateurs/bruitages discrets désactivables
-- [ ] Tests `vitest`, `tsc --noEmit`, `npm run build` + inspection visuelle navigateur (1080p, 0 erreur console)
+- [x] Initialiser `frontend/` avec React 19, TypeScript, Vite, Tailwind CSS, Zustand, Lucide Icons, Framer Motion, Vitest
+- [x] Implémenter le design system *Dark Tactical Command Center Premium* (`Inter` + `JetBrains Mono`)
+- [x] Implémenter le layout 100vh : Top Command Bar (SLA %, Menace, Pertes €, MTTD/MTTR, télémétrie LLM), Agent War-Room (gauche, filtrable), Carte topologique interactive animée (centre), Flux SIEM & Approbations HITL (droite)
+- [x] Implémenter les interactions « Maître du Jeu » : injections de crise en 1 clic, inspection d'un nœud (services, logs récents, statut, boutons d'Override Tactique), validation HITL
+- [x] Implémenter l'écran de **Débriefing Post-Mortem** (vainqueur, score global, frise des décisions clés, techniques MITRE ATT&CK observées, export JSON / Markdown)
+- [x] Implémenter `WebSocketAdapter` et `ReplayAdapter` (avec barre de lecture timeline)
+- [x] Synchroniser strictement les types TypeScript avec les schémas Pydantic backend
+- [x] *(Bonus si fluide)* Filtre rapide SIEM/War-Room, sauvegarde 1 clic en Replay JSON, indicateurs/bruitages discrets désactivables
+- [x] Tests `vitest`, `tsc --noEmit`, `npm run build` + inspection visuelle navigateur (1080p, 0 erreur console)
 
 **Critères d'acceptation** : expérience fluide à 60 FPS en mode `demo` connecté au backend, captures visuelles validées sans débordement ni erreur console.
 
