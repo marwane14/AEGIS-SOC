@@ -8,7 +8,8 @@
 - **Phase 1 : Moteur de Simulation & Scénarios (Backend Core)** → **Terminée, auditée et poussée sur GitHub (`8d3836b`)**
 - **Phase 2 : Interface SOC Tactique Temps Réel (Frontend Core)** → **Terminée, vérifiée et poussée sur GitHub**
 - **Phase 3 : Orchestration Multi-Agents Ollama Live (`gemma4:12b` / `qwen3.5:4b`)** → **Terminée, vérifiée et poussée sur GitHub (`origin/main`)**
-- **Prochaine étape immédiate** : Ouvrir un nouveau tchat propre pour la **Phase 4 (Mode Web Demo Standalone, Finitions & Vitrine GitHub)**.
+- **Phase 4 : Mode Web Demo Standalone, CI/CD, Launchers & Vitrine GitHub** → **Terminée, vérifiée et poussée sur GitHub (`origin/main`)**
+- **Prochaine étape immédiate** : Activer GitHub Pages (`Settings → Pages → Source: GitHub Actions`) si ce n'est pas encore fait, et vérifier les badges CI / Live Demo en ligne.
 
 ---
 
@@ -105,5 +106,30 @@
   - Frontend : `npm.cmd run typecheck` (0 erreur), `npm.cmd run test` (**5/5 verts**), `npm.cmd run build` (build `dist/` OK).
   - Inspection visuelle 1920×1080 : **0 erreur console**, barre supérieure sur 1 seule ligne, témoin Ollama vert, lecture du replay réel `gemma4:12b` (`136/136`) avec blocs `thinking` réels et modale `Débriefing Post-Mortem` (`BLUE TEAM`, `82/100`, SLA `100.0%`).
 
-## Points ouverts / Prérequis avant suite
-1. Lancement de la **Phase 4** dans un nouveau tchat propre : mode Web Demo 100 % statique, CI GitHub Actions, script de lancement 1 commande et vidéo Hero pour le `README.md`.
+## Ce qui a été livré en Phase 4 (Vérifié)
+- **2e Replay Live Ollama (`gemma4:12b`)** sur `fintech-exfiltration.yaml` (`agent_interval_ticks=2`, `temperature=0.35`) :
+  - **21/21 tours LLM réels** (**0 fallback**), modèle unique résident confirmé via `/api/ps=['gemma4:12b']`.
+  - Victoire **`RED`** (*data exfiltration* sur `db-vault`), score **`28/100`**, `DEFCON 1`, menace **`100/100`**, SLA final **`80,0 %`**, pertes **`69 700 €`**, MTTD/MTTR **`1,67 s / 7,0 s`**, **`61 124` tokens**, **`62,3 t/s`**, **6 techniques MITRE ATT&CK** (`T1003`, `T1021`, `T1041`, `T1190`, `T1595`, `T1595.002`).
+  - **127 événements** enregistrés et validés (`ReplayFile` v1.0) dans `scenarios/replays/replay-fintech-exfiltration-ollama-gemma4.json`.
+  - Récapitulatif des 2 replays embarqués : `hospital-ransomware` (**`BLUE WIN`**, `82/100`, 136 evt, 18/19 LLM) + `fintech-exfiltration` (**`RED WIN`**, `28/100`, 127 evt, 21/21 LLM).
+- **Mode Démo Statique 100 % autonome (GitHub Pages)** :
+  - `frontend/vite.config.ts` : plugin `embedReplaysPlugin` embarquant automatiquement les 2 replays dans `dist/replays/` + `manifest.json` (et les servant aussi en dev) + `base` configurable via `VITE_BASE_PATH`.
+  - `frontend/src/standalone/scenarios.ts` & `StandaloneEngine.ts` + `frontend/src/adapters/StandaloneDemoAdapter.ts` : port déterministe côté client des 2 scénarios, des 15 outils, du brouillard de guerre, des 4 injections Maître du Jeu, du garde-fou HITL (TTL 12 ticks), du Post-Mortem et de l'export Replay JSON v1.0.
+  - `useSimulationStore.ts` : détection propre `isStandaloneBuild()`, zéro appel `/api/*` ni WebSocket en mode statique, sélection directe dans l'écran d'accueil des 2 replays `gemma4:12b` (`BLUE WIN` / `RED WIN`), mode `Demo · Autonome` actif par défaut avec options locales/cloud clairement marquées `(Local requis)`.
+  - Polish UI : `TopCommandBar` sécurisé sur 1 ligne (`56px` à 1920×1080, `whitespace-nowrap shrink-0`), libellés MITRE compacts (`Lat.`, `Evas.`) lisibles sans troncature.
+- **CI/CD GitHub Actions, Launchers 1-commande & Docker Compose** :
+  - `.github/workflows/ci.yml` (`ruff`, `pytest --cov=app/engine`, `typecheck`, `vitest`, `build`, vérification des replays dans `dist/replays/`).
+  - `.github/workflows/deploy-pages.yml` (`VITE_STANDALONE=true`, `VITE_BASE_PATH="/${{ github.event.repository.name }}/"`, `.nojekyll`, déploiement GitHub Pages).
+  - `start.ps1` (Windows PowerShell 5.1+, validé au parser), `Makefile` (macOS/Linux), `.dockerignore`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`, `docker-compose.yml`.
+- **README.md vitrine pro (anglais) & captures 1080p** :
+  - `README.md` réécrit en anglais avec badges CI/Live Demo, CTA GitHub Pages, diagramme Mermaid, section *How It Works*, benchmarks Ollama, tableau des 2 replays `gemma4:12b`, Quickstart en 3 commandes.
+  - 3 captures générées via le navigateur intégré dans `docs/media/` : `hero-war-room.png` (1920×1080, replay `fintech` à `121/127`, `TopCommandBar` 1 ligne, `thinking` Gemma 4 visible), `postmortem-report.png` (1920×1080, `Débriefing Post-Mortem` `BLUE TEAM 82/100`), `fintech-inspector-hitl.png` (mode `STATIC DEMO`, injection `Zero-Day DMZ`, `NodeInspectorDrawer` + override `Règle EDR`).
+- **Vérifications finales** :
+  - Backend : `uv run ruff check .` (0 erreur), `uv run pytest --cov=app/engine` (**28/28 verts**, couverture moteur **91 %**).
+  - Frontend : `npm run typecheck` (0 erreur), `npm run test` (**4 fichiers, 8/8 verts** dont 3 nouveaux tests `StandaloneDemoAdapter`), `npm run build` OK (`dist/replays/` vérifié : `manifest.json` + 2 replays).
+  - Syntaxe YAML (`ci.yml`, `deploy-pages.yml`, `docker-compose.yml`) et PowerShell (`start.ps1`) validée.
+  - Inspection visuelle `vite preview` (sans backend) : **0 erreur console**, **0 requête réseau échouée**, lecture des 2 replays `gemma4:12b` + mode Demo interactif + injection de crise + Override Tactique vérifiés.
+
+## Points ouverts / Prérequis avant publication
+1. Activer GitHub Pages sur le dépôt (`Settings → Pages → Build and deployment → Source: GitHub Actions`) si ce n'est pas encore activé.
+2. *(Optionnel)* Ajouter ultérieurement une vidéo Hero MP4 dans `docs/media/` en complément des 3 captures 1080p.

@@ -1,4 +1,4 @@
-import { Database, Lock, Monitor, Server, Shield } from 'lucide-react';
+import { Database, Lock, Monitor, Play, Server, Shield } from 'lucide-react';
 import type { NetworkNode, NodeStatus, Zone } from '../types/simulation';
 import { useSimulationStore } from '../store/useSimulationStore';
 import { NodeInspectorDrawer } from './NodeInspectorDrawer';
@@ -125,8 +125,16 @@ function NodeIcon({ role }: { role: string }) {
 }
 
 export function TopologyCanvas() {
-  const { state, selectedNodeId, setSelectedNodeId, startSimulation, selectedScenarioId } =
-    useSimulationStore();
+  const {
+    backendAvailable,
+    availableReplays,
+    state,
+    selectedNodeId,
+    setSelectedNodeId,
+    startSimulation,
+    loadReplayById,
+    selectedScenarioId,
+  } = useSimulationStore();
 
   const nodes = state ? Object.values(state.nodes) : [];
   const nodeMap: Record<string, NetworkNode> = state?.nodes ?? {};
@@ -157,7 +165,11 @@ export function TopologyCanvas() {
       {/* SVG Map Area */}
       <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-3">
         {!state ? (
-          <div className="max-w-md rounded-xl border border-slate-700/50 bg-[#0B1120]/90 p-6 text-center shadow-2xl">
+          <div className="max-w-lg rounded-xl border border-slate-700/50 bg-[#0B1120]/90 p-6 text-center shadow-2xl">
+            <div className="mx-auto mb-3 inline-flex items-center gap-1.5 rounded-full border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider text-cyan-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              {backendAvailable ? 'LIVE SOC COMMAND' : 'STATIC WEB DEMO · 0 BACKEND'}
+            </div>
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-lg border border-cyan-500/40 bg-cyan-500/10 text-cyan-400">
               <Shield className="h-6 w-6" />
             </div>
@@ -172,10 +184,49 @@ export function TopologyCanvas() {
             <button
               type="button"
               onClick={() => startSimulation(selectedScenarioId)}
-              className="mt-4 rounded-md border border-cyan-500/50 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 cursor-pointer"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-cyan-500/50 bg-cyan-500/15 px-4 py-2 text-xs font-semibold text-cyan-200 transition hover:bg-cyan-500/25 cursor-pointer"
             >
+              <Play className="h-3.5 w-3.5" />
               Lancer la simulation
             </button>
+
+            {availableReplays.length > 0 && (
+              <div className="mt-5 border-t border-slate-700/50 pt-4 text-left">
+                <div className="mb-2 text-center font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                  Ou rejouer une vraie partie LLM (Ollama <code className="text-cyan-300">gemma4:12b</code>)
+                </div>
+                <div className="space-y-2">
+                  {availableReplays.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => void loadReplayById(r.id, { autoPlay: true })}
+                      className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-700/60 bg-[#070B14]/90 px-3 py-2 text-left transition hover:border-cyan-500/50 hover:bg-cyan-500/10 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-slate-100">
+                          {r.scenario_name || r.id}
+                        </div>
+                        <div className="mt-0.5 font-mono text-[10px] text-slate-400">
+                          {r.provider}/{r.model} · {r.event_count} événements
+                        </div>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase ${
+                          r.winner === 'blue'
+                            ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
+                            : r.winner === 'red'
+                              ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
+                              : 'border-amber-500/40 bg-amber-500/15 text-amber-200'
+                        }`}
+                      >
+                        {r.winner ? `${r.winner} WIN` : 'REPLAY'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <svg

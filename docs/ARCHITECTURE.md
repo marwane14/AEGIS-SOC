@@ -221,9 +221,14 @@ Chaque simulation peut être exportée en JSON versionné (`schema_version: "1.0
 }
 ```
 
-Le frontend utilise un **`DataSourceAdapter`** découplé :
+Le frontend utilise un **`DataSourceAdapter`** découplé (3 implémentations) :
 - `WebSocketAdapter` : connecté au backend FastAPI local (modes `demo` Live et `ollama`/`gemini`/`openai`).
-- `ReplayAdapter` : lit directement les fichiers JSON embarqués (idéal pour **GitHub Pages / Vercel sans backend**, avec barre de lecture, vitesse et saut par étape clé).
+- `ReplayAdapter` : lit directement les fichiers JSON embarqués ou importés (avec barre de lecture, vitesse, pas-à-pas et seek).
+- `StandaloneDemoAdapter` (adossé à `frontend/src/standalone/StandaloneEngine.ts` et `scenarios.ts`) : port TypeScript déterministe du moteur et des heuristiques `demo` pour exécuter des parties interactives complètes (incluant injections Maître du Jeu, overrides tactiques, file HITL, Post-Mortem et export Replay) **100 % côté client sans aucun backend**.
+
+**Build statique GitHub Pages** :
+- Le plugin Vite `embedReplaysPlugin` (`frontend/vite.config.ts`) copie automatiquement tous les fichiers `scenarios/replays/*.json` dans `dist/replays/` et génère `dist/replays/manifest.json` au build (et les sert aussi en dev sans backend).
+- Lorsque `VITE_STANDALONE=true` (ou automatiquement en build production sans `VITE_BACKEND_MODE=true` ni `VITE_WS_URL`), le frontend démarre directement en mode `STATIC DEMO` avec **zéro appel `/api/*` ni tentative WebSocket** (0 erreur console).
 
 ---
 

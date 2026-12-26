@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import type { DataSourceAdapter } from '../adapters/DataSourceAdapter';
 import { ReplayAdapter, type ReplayProgress } from '../adapters/ReplayAdapter';
+import { StandaloneDemoAdapter } from '../adapters/StandaloneDemoAdapter';
 import { WebSocketAdapter } from '../adapters/WebSocketAdapter';
+import { STANDALONE_SCENARIO_SUMMARIES } from '../standalone/scenarios';
 import type {
   AgentThoughtData,
   ConnectionStatus,
@@ -20,6 +22,22 @@ import type {
 } from '../types/simulation';
 import { playAlertSound } from '../utils/sound';
 
+export function isStandaloneBuild(): boolean {
+  if (import.meta.env.VITE_STANDALONE === 'true') return true;
+  if (import.meta.env.VITE_BACKEND_MODE === 'true' || import.meta.env.VITE_WS_URL) return false;
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('live') === '1') return false;
+  }
+  return Boolean(import.meta.env.PROD);
+}
+
+function embeddedReplayUrl(relativePath: string): string {
+  const base = import.meta.env.BASE_URL || './';
+  const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+  return `${normalizedBase}${relativePath.replace(/^\/+/, '')}`;
+}
+
 export interface ThoughtEntry extends AgentThoughtData {
   id: string;
 }
@@ -31,7 +49,8 @@ export interface ActionEntry extends ToolExecutionResult {
 
 interface SimulationStore {
   connectionStatus: ConnectionStatus;
-  adapterMode: 'websocket' | 'replay';
+  backendAvailable: boolean;
+  adapterMode: 'websocket' | 'replay' | 'standalone';
   scenarios: ScenarioSummary[];
   selectedScenarioId: string;
   selectedMode: Exclude<SimulationMode, 'replay'>;
@@ -60,11 +79,13 @@ interface SimulationStore {
   setShowPostMortem: (show: boolean) => void;
   toggleSound: () => void;
   clearError: () => void;
+  initializeSession: () => Promise<void>;
   fetchScenarios: () => Promise<void>;
   fetchProviderStatus: () => Promise<void>;
   fetchReplays: () => Promise<void>;
-  loadReplayById: (replayId: string) => Promise<void>;
+  loadReplayById: (replayId: string, options?: { autoPlay?: boolean }) => Promise<void>;
   connectWebSocket: () => void;
+  connectStandalone: () => void;
   disconnectAdapter: () => void;
   startSimulation: (scenarioId?: string) => void;
   togglePause: () => void;
@@ -75,7 +96,7 @@ interface SimulationStore {
   executeHumanAction: (tool: string, args: Record<string, unknown>) => void;
   resolveApproval: (requestId: string, approved: boolean) => void;
   exportReplay: () => void;
-  loadReplay: (replay: ReplayFile) => void;
+  loadReplay: (replay: ReplayFile, options?: { autoPlay?: boolean }) => void;
   returnToLive: () => void;
   replayPlay: () => void;
   replayPause: () => void;
@@ -85,28 +106,7 @@ interface SimulationStore {
   applyServerEvent: (event: ServerEvent) => void;
 }
 
-const FALLBACK_SCENARIOS: ScenarioSummary[] = [
-  {
-    id: 'hospital-ransomware',
-    name: 'Hôpital — Ransomware via Phishing',
-    sector: 'Santé / CHU',
-    description: 'Poste accueil compromis, pivot AD puis tentative de chiffrement dossiers patients.',
-    difficulty: 'standard',
-    node_count: 8,
-    max_ticks: 60,
-    win_condition: 'encrypt_targets',
-  },
-  {
-    id: 'fintech-exfiltration',
-    name: 'Banque / Fintech — Intrusion Web & Exfiltration',
-    sector: 'Finance / Paiements',
-    description: 'Exploitation DMZ web, pivot interne et exfiltration de la base clients critique.',
-    difficulty: 'hard',
-    node_count: 8,
-    max_ticks: 65,
-    win_condition: 'exfiltrate_target',
-  },
-];
+const FALLBACK_SCENARIOS: ScenarioSummary[] = STANDALONE_SCENARIO_SUMMARIES;
 
 let activeAdapter: DataSourceAdapter | null = null;
 let thoughtSeq = 0;
@@ -126,7 +126,8 @@ export function downloadTextFile(filename: string, content: string, mime: string
 
 export const useSimulationStore = create<SimulationStore>((set, get) => ({
   connectionStatus: 'disconnected',
-  adapterMode: 'websocket',
+  backendAvailable: !isStandaloneBuild(),
+  adapterMode: isStandaloneBuild() ? 'standalone' : 'websocket',
   scenarios: FALLBACK_SCENARIOS,
   selectedScenarioId: 'hospital-ransomware',
   selectedMode: 'demo',
@@ -159,7 +160,43 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   toggleSound: () => set((s) => ({ soundEnabled: !s.soundEnabled })),
   clearError: () => set({ lastError: null }),
 
+  initializeSession: async () => {
+    if (isStandaloneBuild()) {
+      set({ backendAvailable: false, selectedMode: 'demo' });
+      get().connectStandalone();
+      await get().fetchReplays();
+      return;
+    }
+
+    try {
+      const healthRes = await fetch('/api/health');
+      if (healthRes.ok) {
+        const health = (await healthRes.json()) as HealthResponse;
+        if (health && health.service === 'aegis-soc-backend') {
+          set({
+            backendAvailable: true,
+            ...(health.ollama_model ? { selectedModel: health.ollama_model } : {}),
+          });
+          get().connectWebSocket();
+          await Promise.all([
+            get().fetchScenarios(),
+            get().fetchProviderStatus(),
+            get().fetchReplays(),
+          ]);
+          return;
+        }
+      }
+    } catch {
+      // Backend offline — fall through cleanly to standalone demo mode
+    }
+
+    set({ backendAvailable: false, selectedMode: 'demo' });
+    get().connectStandalone();
+    await get().fetchReplays();
+  },
+
   fetchScenarios: async () => {
+    if (!get().backendAvailable) return;
     try {
       const res = await fetch('/api/scenarios');
       if (!res.ok) return;
@@ -173,6 +210,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   },
 
   fetchProviderStatus: async () => {
+    if (!get().backendAvailable) return;
     try {
       const healthRes = await fetch('/api/health');
       if (healthRes.ok) {
@@ -196,34 +234,53 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   },
 
   fetchReplays: async () => {
+    if (get().backendAvailable) {
+      try {
+        const res = await fetch('/api/replays');
+        if (res.ok) {
+          const payload = (await res.json()) as { replays?: ReplaySummary[] };
+          if (Array.isArray(payload.replays) && payload.replays.length > 0) {
+            set({ availableReplays: payload.replays });
+            return;
+          }
+        }
+      } catch {
+        // Fallback to embedded replay manifest below
+      }
+    }
+
     try {
-      const res = await fetch('/api/replays');
-      if (!res.ok) return;
-      const payload = (await res.json()) as { replays?: ReplaySummary[] };
+      const manifestRes = await fetch(embeddedReplayUrl('replays/manifest.json'));
+      if (!manifestRes.ok) return;
+      const payload = (await manifestRes.json()) as { replays?: ReplaySummary[] };
       if (Array.isArray(payload.replays)) {
         set({ availableReplays: payload.replays });
       }
     } catch {
-      // Keep existing replay list when backend is offline
+      // Keep existing replay list when embedded manifest is unavailable
     }
   },
 
-  loadReplayById: async (replayId) => {
-    try {
-      const res = await fetch(`/api/replays/${encodeURIComponent(replayId)}`);
-      if (!res.ok) {
-        set({ lastError: `Impossible de charger le replay '${replayId}'.` });
-        return;
+  loadReplayById: async (replayId, options) => {
+    const safeId = encodeURIComponent(replayId);
+    const urls = get().backendAvailable
+      ? [`/api/replays/${safeId}`, embeddedReplayUrl(`replays/${safeId}.json`)]
+      : [embeddedReplayUrl(`replays/${safeId}.json`)];
+
+    for (const url of urls) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const replay = (await res.json()) as ReplayFile;
+        if (replay && replay.schema_version === '1.0' && Array.isArray(replay.events)) {
+          get().loadReplay(replay, options);
+          return;
+        }
+      } catch {
+        // Try next candidate URL
       }
-      const replay = (await res.json()) as ReplayFile;
-      if (replay && replay.schema_version === '1.0' && Array.isArray(replay.events)) {
-        get().loadReplay(replay);
-      } else {
-        set({ lastError: `Format de replay invalide pour '${replayId}'.` });
-      }
-    } catch {
-      set({ lastError: `Erreur réseau lors du chargement du replay '${replayId}'.` });
     }
+    set({ lastError: `Impossible de charger le replay '${replayId}'.` });
   },
 
   connectWebSocket: () => {
@@ -244,6 +301,24 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     wsAdapter.connect();
   },
 
+  connectStandalone: () => {
+    if (activeAdapter) {
+      activeAdapter.disconnect();
+    }
+    const adapter = new StandaloneDemoAdapter(
+      (event) => get().applyServerEvent(event),
+      (status) => set({ connectionStatus: status }),
+    );
+    activeAdapter = adapter;
+    set({
+      adapterMode: 'standalone',
+      replayMeta: null,
+      replayProgress: null,
+      lastError: null,
+    });
+    adapter.connect();
+  },
+
   disconnectAdapter: () => {
     if (activeAdapter) {
       activeAdapter.disconnect();
@@ -254,8 +329,9 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
 
   startSimulation: (scenarioId) => {
     const sid = scenarioId ?? get().selectedScenarioId;
-    const mode = get().selectedMode;
-    const model = mode === 'ollama' ? get().selectedModel : null;
+    const useStandalone = !get().backendAvailable || isStandaloneBuild();
+    const mode = useStandalone ? 'demo' : get().selectedMode;
+    const model = !useStandalone && mode === 'ollama' ? get().selectedModel : null;
     set({
       selectedScenarioId: sid,
       thoughts: [],
@@ -263,7 +339,11 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       showPostMortem: false,
       lastError: null,
     });
-    if (!activeAdapter || activeAdapter.kind !== 'websocket') {
+    if (useStandalone) {
+      if (!activeAdapter || activeAdapter.kind !== 'standalone') {
+        get().connectStandalone();
+      }
+    } else if (!activeAdapter || activeAdapter.kind !== 'websocket') {
       get().connectWebSocket();
     }
     activeAdapter?.sendCommand({
@@ -329,7 +409,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     activeAdapter?.sendCommand({ type: 'export_replay' });
   },
 
-  loadReplay: (replay) => {
+  loadReplay: (replay, options) => {
     if (activeAdapter) activeAdapter.disconnect();
     thoughtSeq = 0;
     actionSeq = 0;
@@ -361,10 +441,17 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       lastExportedReplay: replay,
     });
     adapter.connect();
+    if (options?.autoPlay) {
+      adapter.play();
+    }
   },
 
   returnToLive: () => {
-    get().connectWebSocket();
+    if (get().backendAvailable) {
+      get().connectWebSocket();
+    } else {
+      get().connectStandalone();
+    }
   },
 
   replayPlay: () => {

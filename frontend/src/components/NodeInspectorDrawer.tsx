@@ -29,7 +29,8 @@ export function NodeInspectorDrawer() {
   const node = state.nodes[selectedNodeId];
   if (!node) return null;
 
-  const canOverride = !state.ended && adapterMode === 'websocket';
+  const canOverride =
+    !state.ended && (adapterMode === 'websocket' || adapterMode === 'standalone');
 
   return (
     <div className="shrink-0 border-t border-slate-700/50 bg-[#0B1120]/98 p-3">

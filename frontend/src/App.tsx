@@ -9,24 +9,18 @@ import { useSimulationStore } from './store/useSimulationStore';
 
 export default function App() {
   const {
-    fetchScenarios,
-    fetchProviderStatus,
-    fetchReplays,
-    connectWebSocket,
+    initializeSession,
     disconnectAdapter,
     lastError,
     clearError,
   } = useSimulationStore();
 
   useEffect(() => {
-    void fetchScenarios();
-    void fetchProviderStatus();
-    void fetchReplays();
-    connectWebSocket();
+    void initializeSession();
     return () => {
       disconnectAdapter();
     };
-  }, [fetchScenarios, fetchProviderStatus, fetchReplays, connectWebSocket, disconnectAdapter]);
+  }, [initializeSession, disconnectAdapter]);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#070B14] text-slate-100">

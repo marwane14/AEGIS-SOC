@@ -3,6 +3,7 @@ import { useSimulationStore } from '../store/useSimulationStore';
 
 export function ReplayTimelineBar() {
   const {
+    backendAvailable,
     adapterMode,
     replayMeta,
     replayProgress,
@@ -84,7 +85,7 @@ export function ReplayTimelineBar() {
           onClick={returnToLive}
           className="ml-1 flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
         >
-          <Radio className="h-3 w-3" /> Live
+          <Radio className="h-3 w-3" /> {backendAvailable ? 'Live' : 'Mode Demo'}
         </button>
       </div>
     </div>

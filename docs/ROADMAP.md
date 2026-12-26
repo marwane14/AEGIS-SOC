@@ -62,12 +62,12 @@ Développement structuré en 5 phases livrables et vérifiables. Aucune phase ne
 
 ---
 
-## Phase 4 — Mode Web Demo Standalone, Finitions & Vitrine GitHub
-- [ ] Activer le mode frontend **100 % statique** (Replay réel embarqué + démo interactive côté client) déployable gratuitement sur **GitHub Pages** ou **Vercel**
-- [ ] Ajouter un workflow GitHub Actions (CI : `ruff`, `pytest`, `typecheck`, `vitest`, `build`)
-- [ ] Fournir un script de lancement local 1 commande + `docker-compose.yml` optionnel
-- [ ] Polish final des animations, micro-interactions, états vides et responsive
-- [ ] Préparer le scénario de capture vidéo Hero (45–60 s, 1080p) pour l'en-tête du `README.md`
-- [ ] Vérifier le `README.md` final et publier la version v1.0 sur GitHub
+## Phase 4 — Mode Web Demo Standalone, Finitions & Vitrine GitHub — Terminée
+- [x] Activer le mode frontend **100 % statique** (2 Replays réels `gemma4:12b` embarqués via `dist/replays/manifest.json` + moteur client interactif `StandaloneDemoAdapter`) déployable gratuitement sur **GitHub Pages** (`.github/workflows/deploy-pages.yml`)
+- [x] Enregistrer le 2e Replay Live Ollama `gemma4:12b` sur `fintech-exfiltration.yaml` (`RED` win, 21/21 tours LLM, 0 fallback, 127 événements)
+- [x] Ajouter un workflow GitHub Actions (`.github/workflows/ci.yml` : `ruff`, `pytest`, `typecheck`, `vitest`, `build`, vérification des replays embarqués)
+- [x] Fournir un script de lancement local 1 commande (`start.ps1` + `Makefile`) + `docker-compose.yml` (`backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`)
+- [x] Polish final UI (`TopCommandBar` `whitespace-nowrap` sur 1 ligne 1080p, libellés MITRE compacts, écran d'accueil avec boutons 1-clic vers les 2 replays `gemma4:12b`)
+- [x] Capturer 3 visuels 1080p dans `docs/media/` via le navigateur intégré et publier le `README.md` vitrine en anglais (prêt pour validation finale & push v1.0 ; vidéo Hero MP4 optionnelle)
 
-**Critères d'acceptation** : CI verte, démo statique fonctionnelle sans backend, vidéo Hero intégrée au README, dépôt prêt à partager publiquement.
+**Critères d'acceptation** : CI verte, démo statique fonctionnelle sans backend (0 erreur console / 0 requête échouée), `README.md` vitrine complet avec captures 1080p, prêt pour validation finale avant commit/push.

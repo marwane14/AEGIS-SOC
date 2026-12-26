@@ -7,8 +7,8 @@ const MITRE_PHASES: { phase: MitrePhase; short: string }[] = [
   { phase: 'Reconnaissance', short: 'Recon' },
   { phase: 'Initial Access', short: 'Init' },
   { phase: 'Credential Access', short: 'Creds' },
-  { phase: 'Lateral Movement', short: 'Lateral' },
-  { phase: 'Defense Evasion', short: 'Evasion' },
+  { phase: 'Lateral Movement', short: 'Lat.' },
+  { phase: 'Defense Evasion', short: 'Evas.' },
   { phase: 'Exfiltration', short: 'Exfil' },
   { phase: 'Impact', short: 'Impact' },
 ];

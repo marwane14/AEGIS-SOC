@@ -40,6 +40,7 @@ const DEFCON_STYLES: Record<number, string> = {
 export function TopCommandBar() {
   const {
     connectionStatus,
+    backendAvailable,
     adapterMode,
     scenarios,
     selectedScenarioId,
@@ -127,15 +128,23 @@ export function TopCommandBar() {
             <Shield className="h-4 w-4" />
           </div>
           <div className="leading-none">
-            <div className="flex items-center gap-1.5 text-sm font-bold tracking-wider text-slate-100">
+            <div className="flex items-center gap-1.5 whitespace-nowrap text-sm font-bold tracking-wider text-slate-100">
               <span>AEGIS-SOC</span>
               <span
                 className={`h-2 w-2 rounded-full ${statusColor}`}
-                title={`Statut: ${connectionStatus}`}
+                title={
+                  !backendAvailable
+                    ? 'Mode démo statique autonome (0 backend requis)'
+                    : `Statut: ${connectionStatus}`
+                }
               />
             </div>
             <div className="mt-0.5 font-mono text-[10px] uppercase tracking-widest text-slate-400">
-              {adapterMode === 'replay' ? 'REPLAY MODE' : 'LIVE COMMAND'}
+              {adapterMode === 'replay'
+                ? 'REPLAY MODE'
+                : adapterMode === 'standalone'
+                  ? 'STATIC DEMO'
+                  : 'LIVE COMMAND'}
             </div>
           </div>
         </div>
@@ -158,25 +167,32 @@ export function TopCommandBar() {
         <div className="relative flex items-center">
           <select
             aria-label="Sélectionner le mode IA"
-            value={modeSelectValue}
+            value={backendAvailable ? modeSelectValue : 'demo'}
             onChange={(e) => handleModeChange(e.target.value)}
             title={
-              ollamaStatus?.available
-                ? `Ollama en ligne (${ollamaStatus.installed_models.length} modèle(s))`
-                : 'Ollama hors ligne (fallback heuristique sécurisé)'
+              !backendAvailable
+                ? 'Mode démo autonome actif dans le navigateur (backend local requis pour Ollama / Cloud)'
+                : ollamaStatus?.available
+                  ? `Ollama en ligne (${ollamaStatus.installed_models.length} modèle(s))`
+                  : 'Ollama hors ligne (fallback heuristique sécurisé)'
             }
-            className="h-8 max-w-[175px] rounded-md border border-slate-700/60 bg-[#070B14] px-2 text-xs text-slate-200 focus:border-cyan-500/60 focus:outline-none"
+            className="h-8 max-w-[185px] rounded-md border border-slate-700/60 bg-[#070B14] px-2 text-xs text-slate-200 focus:border-cyan-500/60 focus:outline-none"
           >
-            <option value="demo">Demo · Heuristique</option>
+            <option value="demo">{backendAvailable ? 'Demo · Heuristique' : 'Demo · Autonome'}</option>
             {ollamaModels.map((m) => (
-              <option key={m} value={`ollama::${m}`}>
+              <option key={m} value={`ollama::${m}`} disabled={!backendAvailable}>
                 Ollama · {m}
+                {backendAvailable ? '' : ' (Local requis)'}
               </option>
             ))}
-            <option value="gemini">Gemini · Cloud</option>
-            <option value="openai">OpenAI · Compat</option>
+            <option value="gemini" disabled={!backendAvailable}>
+              Gemini · Cloud{backendAvailable ? '' : ' (Local requis)'}
+            </option>
+            <option value="openai" disabled={!backendAvailable}>
+              OpenAI · Compat{backendAvailable ? '' : ' (Local requis)'}
+            </option>
           </select>
-          {selectedMode === 'ollama' && (
+          {backendAvailable && selectedMode === 'ollama' && (
             <span
               className={`ml-1.5 h-2 w-2 shrink-0 rounded-full ${
                 ollamaStatus?.available ? 'bg-emerald-400' : 'bg-amber-400'
@@ -256,14 +272,14 @@ export function TopCommandBar() {
       {/* Center: Tactical KPI Telemetry */}
       <div className="flex items-center gap-2 font-mono">
         <div
-          className={`flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-bold ${
+          className={`flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-bold ${
             DEFCON_STYLES[defcon] ?? DEFCON_STYLES[5]
           }`}
         >
           <span>DEFCON {defcon}</span>
         </div>
 
-        <div className="flex h-8 flex-col justify-center rounded-md border border-slate-700/50 bg-[#070B14] px-2.5 leading-tight">
+        <div className="flex h-8 shrink-0 flex-col justify-center whitespace-nowrap rounded-md border border-slate-700/50 bg-[#070B14] px-2.5 leading-tight">
           <span className="text-[9px] uppercase tracking-wider text-slate-400">SLA</span>
           <span
             className={`text-xs font-semibold ${
@@ -274,7 +290,7 @@ export function TopCommandBar() {
           </span>
         </div>
 
-        <div className="flex h-8 flex-col justify-center rounded-md border border-slate-700/50 bg-[#070B14] px-2.5 leading-tight">
+        <div className="flex h-8 shrink-0 flex-col justify-center whitespace-nowrap rounded-md border border-slate-700/50 bg-[#070B14] px-2.5 leading-tight">
           <span className="text-[9px] uppercase tracking-wider text-slate-400">Menace</span>
           <span
             className={`text-xs font-semibold ${
@@ -285,14 +301,14 @@ export function TopCommandBar() {
           </span>
         </div>
 
-        <div className="flex h-8 flex-col justify-center rounded-md border border-slate-700/50 bg-[#070B14] px-2.5 leading-tight">
+        <div className="flex h-8 shrink-0 flex-col justify-center whitespace-nowrap rounded-md border border-slate-700/50 bg-[#070B14] px-2.5 leading-tight">
           <span className="text-[9px] uppercase tracking-wider text-slate-400">Pertes</span>
           <span className="text-xs font-semibold text-amber-300">
             {Math.round(loss).toLocaleString('fr-FR')} €
           </span>
         </div>
 
-        <div className="hidden 2xl:flex h-8 flex-col justify-center rounded-md border border-slate-700/50 bg-[#070B14] px-2.5 leading-tight">
+        <div className="hidden 2xl:flex h-8 shrink-0 flex-col justify-center whitespace-nowrap rounded-md border border-slate-700/50 bg-[#070B14] px-2.5 leading-tight">
           <span className="text-[9px] uppercase tracking-wider text-slate-400">MTTD / MTTR</span>
           <span className="text-xs font-semibold text-slate-200">
             {mttd !== null && mttd !== undefined ? `${mttd}s` : '—'} /{' '}
@@ -300,7 +316,7 @@ export function TopCommandBar() {
           </span>
         </div>
 
-        <div className="hidden xl:flex h-8 flex-col justify-center rounded-md border border-slate-700/50 bg-[#070B14] px-2.5 leading-tight">
+        <div className="hidden xl:flex h-8 shrink-0 flex-col justify-center whitespace-nowrap rounded-md border border-slate-700/50 bg-[#070B14] px-2.5 leading-tight">
           <span className="flex items-center gap-1 text-[9px] uppercase tracking-wider text-slate-400">
             <Activity className="h-2.5 w-2.5 text-cyan-400" />
             LLM
@@ -329,7 +345,7 @@ export function TopCommandBar() {
             type="button"
             disabled={!state || state.ended || adapterMode === 'replay'}
             onClick={() => setGmOpen((v) => !v)}
-            className="flex h-8 items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-35 cursor-pointer"
+            className="flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-rose-500/40 bg-rose-500/10 px-2.5 text-xs font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-35 cursor-pointer"
           >
             <Zap className="h-3.5 w-3.5" />
             <span className="hidden xl:inline">Maître du Jeu</span>
@@ -387,12 +403,12 @@ export function TopCommandBar() {
           {replayMenuOpen && (
             <div className="absolute right-0 top-10 z-50 w-72 rounded-lg border border-slate-700/70 bg-[#0B1120] p-1.5 shadow-2xl">
               <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Replays enregistrés ({availableReplays.length})
+                {backendAvailable ? 'Replays enregistrés' : 'Replays embarqués'} ({availableReplays.length})
               </div>
               <div className="max-h-56 space-y-0.5 overflow-y-auto">
                 {availableReplays.length === 0 ? (
                   <div className="px-2.5 py-2 text-[11px] text-slate-500">
-                    Aucun replay serveur trouvé.
+                    Aucun replay disponible.
                   </div>
                 ) : (
                   availableReplays.map((r) => (
@@ -400,7 +416,7 @@ export function TopCommandBar() {
                       key={r.id}
                       type="button"
                       onClick={() => {
-                        void loadReplayById(r.id);
+                        void loadReplayById(r.id, { autoPlay: true });
                         setReplayMenuOpen(false);
                       }}
                       className="flex w-full flex-col rounded-md px-2.5 py-1.5 text-left transition hover:bg-cyan-500/15 cursor-pointer"
