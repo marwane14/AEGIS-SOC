@@ -1,0 +1,261 @@
+id: fintech-exfiltration
+name: "Banque / Fintech — Intrusion Web & Exfiltration"
+sector: "Finance / Paiements"
+description: >-
+  Un acteur avancé sonde le serveur Web DMZ exposé pour exploiter une faille
+  applicative, pivoter via le bastion Ops et l'Active Directory, puis exfiltrer
+  la base clients critique tout en évitant la détection.
+difficulty: hard
+max_ticks: 65
+win_condition: exfiltrate_target
+red_targets:
+  - db-vault
+initial_red_nodes:
+  - web-dmz
+initial_red_entry_mode: scanned
+
+nodes:
+  - id: edge-fw
+    label: "Firewall Périmétrique"
+    role: "Perimeter Firewall"
+    zone: dmz
+    ip: "172.16.0.1"
+    os: "Palo Alto PAN-OS"
+    business_criticality: critical
+    downtime_cost_per_tick_eur: 1500
+    sla_weight: 14.0
+    x: 80
+    y: 220
+    services:
+      - name: tls-edge
+        port: 443
+        protocol: TCP
+        version: "11.1"
+
+  - id: web-dmz
+    label: "Serveur Web DMZ"
+    role: "Public Web Portal"
+    zone: dmz
+    ip: "172.16.1.20"
+    os: "Debian 12"
+    business_criticality: high
+    downtime_cost_per_tick_eur: 1100
+    sla_weight: 12.0
+    x: 250
+    y: 130
+    has_credentials_for:
+      - api-gw
+      - bastion-01
+    services:
+      - name: web-frontend
+        port: 443
+        protocol: TCP
+        version: "3.2"
+    vulnerabilities:
+      - id: CVE-2025-8801
+        name: "DMZ Deserialization RCE"
+        service: web-frontend
+        severity: critical
+        exploitable: true
+
+  - id: api-gw
+    label: "API Paiements"
+    role: "Payment API Gateway"
+    zone: dmz
+    ip: "172.16.1.30"
+    os: "Alpine Linux"
+    business_criticality: critical
+    downtime_cost_per_tick_eur: 2200
+    sla_weight: 16.0
+    x: 250
+    y: 320
+    has_credentials_for:
+      - app-ledger
+    services:
+      - name: payment-api
+        port: 8443
+        protocol: TCP
+        version: "2.9"
+    vulnerabilities:
+      - id: CVE-2025-8840
+        name: "JWT Audience Bypass"
+        service: payment-api
+        severity: high
+        exploitable: true
+
+  - id: bastion-01
+    label: "Bastion Ops SSH"
+    role: "Jump Host"
+    zone: internal
+    ip: "172.16.10.5"
+    os: "Ubuntu 24.04 LTS"
+    business_criticality: medium
+    downtime_cost_per_tick_eur: 350
+    sla_weight: 8.0
+    x: 460
+    y: 130
+    has_credentials_for:
+      - ad-01
+      - app-ledger
+    services:
+      - name: openssh
+        port: 22
+        protocol: TCP
+        version: "9.6"
+    vulnerabilities:
+      - id: CVE-2025-9012
+        name: "Forwarded SSH Agent Abuse"
+        service: openssh
+        severity: high
+        exploitable: true
+
+  - id: ws-trader
+    label: "Poste Opérateur"
+    role: "Analyst Workstation"
+    zone: internal
+    ip: "172.16.10.42"
+    os: "Windows 11 Pro"
+    business_criticality: low
+    downtime_cost_per_tick_eur: 200
+    sla_weight: 5.0
+    x: 460
+    y: 350
+    has_credentials_for:
+      - ad-01
+    services:
+      - name: winrm
+        port: 5985
+        protocol: TCP
+        version: "3.0"
+
+  - id: ad-01
+    label: "Active Directory"
+    role: "Identity Controller"
+    zone: internal
+    ip: "172.16.10.2"
+    os: "Windows Server 2022"
+    business_criticality: critical
+    downtime_cost_per_tick_eur: 1600
+    sla_weight: 15.0
+    x: 650
+    y: 240
+    has_credentials_for:
+      - app-ledger
+      - db-vault
+    services:
+      - name: ldap
+        port: 389
+        protocol: TCP
+        version: "AD-2022"
+    vulnerabilities:
+      - id: CVE-2025-9105
+        name: "ADCS Template Escalation"
+        service: ldap
+        severity: critical
+        exploitable: true
+
+  - id: app-ledger
+    label: "Core Banking App"
+    role: "Ledger Application"
+    zone: restricted
+    ip: "172.16.20.15"
+    os: "RHEL 9"
+    business_criticality: critical
+    downtime_cost_per_tick_eur: 2600
+    sla_weight: 15.0
+    x: 780
+    y: 130
+    has_credentials_for:
+      - db-vault
+    services:
+      - name: ledger-svc
+        port: 8080
+        protocol: TCP
+        version: "5.4"
+    vulnerabilities:
+      - id: CVE-2025-9220
+        name: "Internal gRPC Auth Bypass"
+        service: ledger-svc
+        severity: high
+        exploitable: true
+
+  - id: db-vault
+    label: "Base Clients Critique"
+    role: "Critical Vault DB"
+    zone: restricted
+    ip: "172.16.20.99"
+    os: "PostgreSQL 16 / RHEL 9"
+    business_criticality: critical
+    downtime_cost_per_tick_eur: 3500
+    sla_weight: 15.0
+    is_critical_target: true
+    x: 900
+    y: 260
+    services:
+      - name: postgresql
+        port: 5432
+        protocol: TCP
+        version: "16.3"
+    vulnerabilities:
+      - id: CVE-2025-9400
+        name: "Read-Replica Export Misconfig"
+        service: postgresql
+        severity: high
+        exploitable: true
+
+links:
+  - id: l-fw-web
+    source: edge-fw
+    target: web-dmz
+    protocol: HTTPS
+    port: 443
+  - id: l-fw-api
+    source: edge-fw
+    target: api-gw
+    protocol: HTTPS
+    port: 8443
+  - id: l-web-api
+    source: web-dmz
+    target: api-gw
+    protocol: HTTPS
+    port: 8443
+  - id: l-web-bastion
+    source: web-dmz
+    target: bastion-01
+    protocol: SSH
+    port: 22
+  - id: l-bastion-ad
+    source: bastion-01
+    target: ad-01
+    protocol: LDAP
+    port: 389
+  - id: l-bastion-ledger
+    source: bastion-01
+    target: app-ledger
+    protocol: SSH
+    port: 22
+  - id: l-api-ledger
+    source: api-gw
+    target: app-ledger
+    protocol: gRPC
+    port: 8080
+  - id: l-trader-ad
+    source: ws-trader
+    target: ad-01
+    protocol: LDAP
+    port: 389
+  - id: l-ad-ledger
+    source: ad-01
+    target: app-ledger
+    protocol: Kerberos
+    port: 88
+  - id: l-ad-vault
+    source: ad-01
+    target: db-vault
+    protocol: LDAP
+    port: 389
+  - id: l-ledger-vault
+    source: app-ledger
+    target: db-vault
+    protocol: PostgreSQL
+    port: 5432

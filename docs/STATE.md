@@ -5,8 +5,9 @@
 ---
 
 ## Phase active
-- **Phase 0 : Gouvernance, Architecture & Dépôt** → **Terminée**
-- **Prochaine étape immédiate** : Validation utilisateur (ou ajout du cahier des charges détaillé / nom final du projet), puis lancement de la **Phase 1 (Moteur de Simulation Backend)**.
+- **Phase 1 : Moteur de Simulation & Scénarios (Backend Core)** → **Terminée, auditée et poussée sur GitHub**
+- **Phase 2 : Interface SOC Tactique Temps Réel (Frontend Core)** → **En cours**
+- **Prochaine étape immédiate** : finaliser le frontend React 19 / TypeScript / Tailwind / Zustand et vérifier visuellement en 1080p.
 
 ---
 
@@ -47,6 +48,21 @@
 
 ---
 
+## Ce qui a été livré en Phase 1 (Vérifié)
+- **Projet Python `backend/`** initialisé avec `uv` (`pyproject.toml`, FastAPI, Pydantic v2, PyYAML, pytest, ruff).
+- **Moteur déterministe pur Python (`backend/app/engine/`)** (0 import FastAPI/LLM vérifié par test AST) :
+  - Topologies 8 nœuds, 6 statuts visuels (`HEALTHY`, `SCANNED`, `COMPROMISED`, `CONTAINED`, `OFFLINE`, `ENCRYPTED`), liens réseau, brouillard de guerre Red/Blue.
+  - Tension Sécurité vs Business : DEFCON, niveau de menace (0–100), SLA (%), pertes financières (€), MTTD/MTTR, garde-fou HITL sur nœuds critiques.
+  - Catalogue unifié de 15 outils Pydantic v2 (Red incluant `encrypt_node` / Blue / Humain) avec mapping MITRE ATT&CK.
+  - Injections « Maître du Jeu » (`phishing_click`, `infected_usb`, `dmz_zero_day`, `ransomware_countdown`) et rapport Post-Mortem (JSON + Markdown).
+  - `ReplayRecorder` versionné (`schema_version: "1.0"`).
+- **2 scénarios déclaratifs** : `scenarios/hospital-ransomware.yaml` et `scenarios/fintech-exfiltration.yaml`.
+- **Agents & Orchestrateur (`backend/app/agents/`)** : interface `LLMProvider`, `DemoHeuristicProvider` (0 clé API, reproductible par `seed`), `AgentOrchestrator` avec budget et télémétrie tokens.
+- **API FastAPI (`backend/app/api/`)** : contrats Pydantic v2 stricts (`schemas.py`), routes `GET /api/health`, `GET /api/scenarios`, `GET /api/replays`, `GET /api/replays/{id}` et hub temps réel `WS /ws/simulation` (avec `reset`, `replay_exported`, `error`, expiration HITL `expires_at_tick` / `expired` après 12 ticks).
+- **Mini-audit de robustesse validé** :
+  - Dry-run complet vérifié sur `hospital-ransomware` et `fintech-exfiltration` (≥ 14 actions Red/Blue, score cohérent, Post-Mortem Markdown + Replay JSON 1.0 valides).
+  - Correctifs ciblés : TTL/expiration HITL, anti-boucle `revoke_credentials` côté Blue en attente HITL, rejet propre des tool calls invalides/hors périmètre dans `AgentOrchestrator`, priorité cible interne côté Red.
+- **Tests & Qualité vérifiés** : `ruff check .` (0 erreur), `pytest` (**17/17 verts**, **91 %** de couverture sur `app/engine/`).
+
 ## Points ouverts / Prérequis avant suite
-1. **Optionnel** : préciser tout détail supplémentaire du cahier des charges (scénarios spécifiques, langue du README final : FR / EN / bilingue, nom définitif du projet).
-2. *(Note Windows)* Une ancienne entrée mal formée `C:\Program Files\nodejs"` existe dans le `PATH` système ; `C:\Program Files\nodejs` a été ajouté au `PATH` utilisateur pour un fonctionnement immédiat dans tout nouveau terminal.
+1. Lancement de la **Phase 2 (Frontend Core React 19 / TypeScript / Tailwind / Zustand)** connecté au backend Live.

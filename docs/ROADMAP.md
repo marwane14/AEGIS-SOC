@@ -15,30 +15,32 @@ Développement structuré en 5 phases livrables et vérifiables. Aucune phase ne
 
 ---
 
-## Phase 1 — Moteur de Simulation & Scénarios (Backend Core)
-- [ ] Initialiser le projet Python `backend/` avec `uv` (`pyproject.toml`, FastAPI, Pydantic v2, pytest, ruff)
-- [ ] Implémenter le modèle de topologie réseau, états des nœuds, liens, métriques (DEFCON, menace, disponibilité métier, MTTD/MTTR)
-- [ ] Implémenter le catalogue d'outils Pydantic unifié (Red / Blue / Humain) et le brouillard de guerre par équipe
-- [ ] Créer **2 scénarios déclaratifs** sous `scenarios/` :
-  1. `ransomware-spread.yaml` (DMZ → Bastion → App → AD → Base de données)
-  2. `api-vault-exfiltration.yaml` (Abus API → Harvest tokens → Exfiltration furtive)
-- [ ] Implémenter `DemoHeuristicProvider` (agents Red & Blue intelligents et déterministes, 0 clé API)
-- [ ] Implémenter `ReplayRecorder` (export JSON structuré)
-- [ ] Exposer les endpoints REST + le hub WebSocket temps réel (`/ws/simulation`)
-- [ ] Suite de tests `pytest` (couverture moteur ≥ 85 %, reproductibilité par seed, garde-fous d'outils)
+## Phase 1 — Moteur de Simulation & Scénarios (Backend Core) — Terminée
+- [x] Initialiser le projet Python `backend/` avec `uv` (`pyproject.toml`, FastAPI, Pydantic v2, pytest, ruff)
+- [x] Implémenter le modèle de topologie réseau (7–10 nœuds, statuts `HEALTHY`/`SCANNED`/`COMPROMISED`/`CONTAINED`/`OFFLINE`/`ENCRYPTED`), liens, métriques Sécurité vs Business (DEFCON, menace 0–100, SLA %, pertes estimées €, MTTD/MTTR)
+- [x] Implémenter le catalogue d'outils Pydantic unifié (Red incluant `encrypt_node` / Blue / Humain), le brouillard de guerre par équipe, les injections « Maître du Jeu » (`phishing_click`, `infected_usb`, `dmz_zero_day`, `ransomware_countdown`) et le rapport Post-Mortem (JSON & Markdown)
+- [x] Créer **2 scénarios déclaratifs** (8 nœuds chacun) sous `scenarios/` :
+  1. `hospital-ransomware.yaml` (*Hôpital — Ransomware via Phishing* : poste employé → AD → dossiers patients & sauvegardes)
+  2. `fintech-exfiltration.yaml` (*Banque / Fintech — Intrusion Web & Exfiltration* : DMZ web → pivot interne → exfiltration base critique)
+- [x] Implémenter `DemoHeuristicProvider` (agents Red & Blue intelligents et déterministes, 0 clé API)
+- [x] Implémenter `ReplayRecorder` (export JSON structuré)
+- [x] Exposer les endpoints REST + le hub WebSocket temps réel (`/ws/simulation`)
+- [x] Suite de tests `pytest` (couverture moteur ≥ 85 %, reproductibilité par seed, garde-fous d'outils)
 
-**Critères d'acceptation** : `uv run ruff check .` vert, `uv run pytest` vert, simulation complète jouable via WebSocket en mode `demo` avec export replay valide.
+**Critères d'acceptation** : `uv run ruff check .` vert, `uv run pytest` vert, simulation complète jouable via WebSocket en mode `demo` avec export replay et Post-Mortem valides.
 
 ---
 
 ## Phase 2 — Interface SOC Tactique Temps Réel (Frontend Core)
-*Prérequis machine : installation de **Node.js LTS** (v22+).*
+*Prérequis machine : Node.js installé et vérifié (`node v26.15.1`, `npm 11.21.3`).*
 - [ ] Initialiser `frontend/` avec React 19, TypeScript, Vite, Tailwind CSS, Zustand, Lucide Icons, Framer Motion, Vitest
 - [ ] Implémenter le design system *Dark Tactical Command Center Premium* (`Inter` + `JetBrains Mono`)
-- [ ] Implémenter le layout 100vh : Top Command Bar, Agent War-Room (gauche), Carte topologique interactive animée (centre), Flux SIEM & Approbations HITL (droite)
+- [ ] Implémenter le layout 100vh : Top Command Bar (SLA %, Menace, Pertes €, MTTD/MTTR, télémétrie LLM), Agent War-Room (gauche, filtrable), Carte topologique interactive animée (centre), Flux SIEM & Approbations HITL (droite)
+- [ ] Implémenter les interactions « Maître du Jeu » : injections de crise en 1 clic, inspection d'un nœud (services, logs récents, statut, boutons d'Override Tactique), validation HITL
+- [ ] Implémenter l'écran de **Débriefing Post-Mortem** (vainqueur, score global, frise des décisions clés, techniques MITRE ATT&CK observées, export JSON / Markdown)
 - [ ] Implémenter `WebSocketAdapter` et `ReplayAdapter` (avec barre de lecture timeline)
-- [ ] Implémenter le panneau d'override tactique (clic sur nœud) et la validation Human-in-the-Loop
 - [ ] Synchroniser strictement les types TypeScript avec les schémas Pydantic backend
+- [ ] *(Bonus si fluide)* Filtre rapide SIEM/War-Room, sauvegarde 1 clic en Replay JSON, indicateurs/bruitages discrets désactivables
 - [ ] Tests `vitest`, `tsc --noEmit`, `npm run build` + inspection visuelle navigateur (1080p, 0 erreur console)
 
 **Critères d'acceptation** : expérience fluide à 60 FPS en mode `demo` connecté au backend, captures visuelles validées sans débordement ni erreur console.
