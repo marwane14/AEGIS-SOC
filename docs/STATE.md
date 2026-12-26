@@ -34,7 +34,7 @@
 | **uv** | OK | `0.12.5` | Gestionnaire Python retenu |
 | **Ollama** | OK | Installé | Modèles `gemma4:12b` et `qwen3.5:4b` benchmarkés localement |
 | **GitHub CLI (`gh`)** | OK | Installé | Plugin GitHub activé dans Antigravity |
-| **Node.js / npm** | **Manquant** | Non détecté dans le `PATH` | **À installer (LTS v22+) avant la Phase 2** |
+| **Node.js / npm** | OK | `node v26.15.1` / `npm 11.21.3` | Ajouté au `PATH` utilisateur (`C:\Program Files\nodejs`) |
 | **Docker** | Absent | Optionnel | Non requis pour le dev local |
 
 ---
@@ -48,5 +48,5 @@
 ---
 
 ## Points ouverts / Prérequis avant suite
-1. **Avant la Phase 2** : installer **Node.js LTS** (`https://nodejs.org` ou `winget install OpenJS.NodeJS.LTS` dans PowerShell), puis redémarrer Antigravity/le terminal pour actualiser le `PATH`.
-2. **Optionnel** : préciser tout détail supplémentaire du cahier des charges (scénarios spécifiques, langue du README final : FR / EN / bilingue, nom définitif du projet).
+1. **Optionnel** : préciser tout détail supplémentaire du cahier des charges (scénarios spécifiques, langue du README final : FR / EN / bilingue, nom définitif du projet).
+2. *(Note Windows)* Une ancienne entrée mal formée `C:\Program Files\nodejs"` existe dans le `PATH` système ; `C:\Program Files\nodejs` a été ajouté au `PATH` utilisateur pour un fonctionnement immédiat dans tout nouveau terminal.
