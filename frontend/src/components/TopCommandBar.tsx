@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Download,
   FileBarChart2,
+  FolderOpen,
   Pause,
   Play,
   RotateCcw,
@@ -14,7 +15,7 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import type { CrisisEventType, ReplayFile } from '../types/simulation';
+import type { CrisisEventType, ReplayFile, SimulationMode } from '../types/simulation';
 import { useSimulationStore } from '../store/useSimulationStore';
 
 const CRISIS_INJECTIONS: { id: CrisisEventType; label: string; desc: string }[] = [
@@ -42,9 +43,14 @@ export function TopCommandBar() {
     adapterMode,
     scenarios,
     selectedScenarioId,
+    selectedMode,
+    selectedModel,
+    ollamaStatus,
+    availableReplays,
     state,
     soundEnabled,
     setSelectedScenarioId,
+    setSelectedModeAndModel,
     startSimulation,
     togglePause,
     resetSimulation,
@@ -53,11 +59,14 @@ export function TopCommandBar() {
     injectCrisis,
     exportReplay,
     loadReplay,
+    loadReplayById,
+    fetchReplays,
     setShowPostMortem,
     toggleSound,
   } = useSimulationStore();
 
   const [gmOpen, setGmOpen] = useState(false);
+  const [replayMenuOpen, setReplayMenuOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const metrics = state?.metrics;
@@ -76,6 +85,22 @@ export function TopCommandBar() {
       : connectionStatus === 'connecting'
         ? 'bg-amber-400 animate-pulse'
         : 'bg-rose-500';
+
+  const handleModeChange = (value: string) => {
+    if (value.startsWith('ollama::')) {
+      setSelectedModeAndModel('ollama', value.slice('ollama::'.length));
+    } else {
+      setSelectedModeAndModel(value as Exclude<SimulationMode, 'replay'>);
+    }
+  };
+
+  const baseOllamaModels = ['gemma4:12b', 'qwen3.5:4b'];
+  const extraOllamaModels = (ollamaStatus?.installed_models ?? []).filter(
+    (m) => !baseOllamaModels.includes(m),
+  );
+  const ollamaModels = [...baseOllamaModels, ...extraOllamaModels];
+  const modeSelectValue =
+    selectedMode === 'ollama' ? `ollama::${selectedModel}` : selectedMode;
 
   const handleReplayUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -121,7 +146,7 @@ export function TopCommandBar() {
           aria-label="Sélectionner un scénario"
           value={selectedScenarioId}
           onChange={(e) => setSelectedScenarioId(e.target.value)}
-          className="h-8 max-w-[270px] rounded-md border border-slate-700/60 bg-[#070B14] px-2 text-xs text-slate-200 focus:border-cyan-500/60 focus:outline-none"
+          className="h-8 max-w-[220px] rounded-md border border-slate-700/60 bg-[#070B14] px-2 text-xs text-slate-200 focus:border-cyan-500/60 focus:outline-none"
         >
           {scenarios.map((s) => (
             <option key={s.id} value={s.id}>
@@ -129,6 +154,41 @@ export function TopCommandBar() {
             </option>
           ))}
         </select>
+
+        <div className="relative flex items-center">
+          <select
+            aria-label="Sélectionner le mode IA"
+            value={modeSelectValue}
+            onChange={(e) => handleModeChange(e.target.value)}
+            title={
+              ollamaStatus?.available
+                ? `Ollama en ligne (${ollamaStatus.installed_models.length} modèle(s))`
+                : 'Ollama hors ligne (fallback heuristique sécurisé)'
+            }
+            className="h-8 max-w-[175px] rounded-md border border-slate-700/60 bg-[#070B14] px-2 text-xs text-slate-200 focus:border-cyan-500/60 focus:outline-none"
+          >
+            <option value="demo">Demo · Heuristique</option>
+            {ollamaModels.map((m) => (
+              <option key={m} value={`ollama::${m}`}>
+                Ollama · {m}
+              </option>
+            ))}
+            <option value="gemini">Gemini · Cloud</option>
+            <option value="openai">OpenAI · Compat</option>
+          </select>
+          {selectedMode === 'ollama' && (
+            <span
+              className={`ml-1.5 h-2 w-2 shrink-0 rounded-full ${
+                ollamaStatus?.available ? 'bg-emerald-400' : 'bg-amber-400'
+              }`}
+              title={
+                ollamaStatus?.available
+                  ? 'Ollama détecté en ligne'
+                  : 'Ollama non joignable (fallback demo actif)'
+              }
+            />
+          )}
+        </div>
 
         {!state || state.ended ? (
           <button
@@ -248,6 +308,9 @@ export function TopCommandBar() {
           <span className="text-xs font-semibold text-cyan-200">
             {metrics ? `${metrics.llm_calls_used}/${metrics.llm_calls_max}` : '0/60'} ·{' '}
             {metrics?.total_tokens ?? 0} tok
+            {metrics && metrics.avg_tokens_per_sec > 0
+              ? ` · ${metrics.avg_tokens_per_sec.toFixed(1)} t/s`
+              : ''}
           </span>
         </div>
 
@@ -305,14 +368,70 @@ export function TopCommandBar() {
           <Download className="h-3.5 w-3.5" />
         </button>
 
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          title="Charger un fichier Replay JSON"
-          className="flex h-8 w-8 items-center justify-center rounded-md border border-slate-700/60 bg-slate-900/70 text-slate-300 transition hover:border-cyan-500/50 hover:text-cyan-200 cursor-pointer"
-        >
-          <Upload className="h-3.5 w-3.5" />
-        </button>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !replayMenuOpen;
+              setReplayMenuOpen(next);
+              setGmOpen(false);
+              if (next) void fetchReplays();
+            }}
+            title="Bibliothèque de Replays JSON"
+            className="flex h-8 items-center gap-1 rounded-md border border-slate-700/60 bg-slate-900/70 px-2 text-xs text-slate-300 transition hover:border-cyan-500/50 hover:text-cyan-200 cursor-pointer"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            <span className="hidden 2xl:inline">Replays</span>
+          </button>
+
+          {replayMenuOpen && (
+            <div className="absolute right-0 top-10 z-50 w-72 rounded-lg border border-slate-700/70 bg-[#0B1120] p-1.5 shadow-2xl">
+              <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Replays enregistrés ({availableReplays.length})
+              </div>
+              <div className="max-h-56 space-y-0.5 overflow-y-auto">
+                {availableReplays.length === 0 ? (
+                  <div className="px-2.5 py-2 text-[11px] text-slate-500">
+                    Aucun replay serveur trouvé.
+                  </div>
+                ) : (
+                  availableReplays.map((r) => (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => {
+                        void loadReplayById(r.id);
+                        setReplayMenuOpen(false);
+                      }}
+                      className="flex w-full flex-col rounded-md px-2.5 py-1.5 text-left transition hover:bg-cyan-500/15 cursor-pointer"
+                    >
+                      <span className="truncate text-xs font-medium text-slate-100">
+                        {r.scenario_name || r.id}
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">
+                        {r.provider}/{r.model} · {r.winner ? r.winner.toUpperCase() : 'EN COURS'} ·{' '}
+                        {r.event_count} evt
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+              <div className="mt-1 border-t border-slate-700/50 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplayMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-medium text-cyan-200 transition hover:bg-cyan-500/15 cursor-pointer"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  <span>Importer un fichier .json…</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
         <input
           ref={fileInputRef}
           type="file"

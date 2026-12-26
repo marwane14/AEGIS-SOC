@@ -258,6 +258,21 @@ class SimulationEngine:
         self._pending_events.clear()
         return events
 
+    def emit_system_notice(
+        self,
+        source: str,
+        message: str,
+        severity: Severity = Severity.MEDIUM,
+    ) -> SIEMEvent:
+        """Emit a system-level SIEM notice (e.g. LLM budget/guardrail events)."""
+        return self._emit_siem(
+            severity=severity,
+            source=source,
+            team=Team.SYSTEM,
+            node_id=None,
+            message=message,
+        )
+
     def snapshot_event(self) -> dict[str, Any]:
         return {"type": "state_snapshot", "data": self.state.model_dump(mode="json")}
 

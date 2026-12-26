@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSimulationStore } from './useSimulationStore';
 import type { SimulationState } from '../types/simulation';
 
@@ -205,5 +205,107 @@ describe('useSimulationStore', () => {
 
     st.clearError();
     expect(useSimulationStore.getState().lastError).toBeNull();
+  });
+
+  it('tracks mode/model selection, Ollama status, and replay library loading', async () => {
+    const store = useSimulationStore.getState();
+    store.setSelectedModeAndModel('ollama', 'qwen3.5:4b');
+    expect(useSimulationStore.getState().selectedMode).toBe('ollama');
+    expect(useSimulationStore.getState().selectedModel).toBe('qwen3.5:4b');
+
+    const sent: string[] = [];
+    vi.stubGlobal(
+      'WebSocket',
+      class {
+        static OPEN = 1;
+        static CONNECTING = 0;
+        readyState = 1;
+        close() {}
+        send(payload: string) {
+          sent.push(payload);
+        }
+      },
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input.includes('/api/health')) {
+          return {
+            ok: true,
+            json: async () => ({
+              status: 'ok',
+              service: 'aegis-soc-backend',
+              default_provider: 'ollama',
+              ollama_model: 'gemma4:12b',
+              scenarios_available: 2,
+            }),
+          };
+        }
+        if (input.includes('/api/providers/ollama/status')) {
+          return {
+            ok: true,
+            json: async () => ({
+              available: true,
+              base_url: 'http://localhost:11434',
+              configured_model: 'gemma4:12b',
+              installed_models: ['gemma4:12b', 'qwen3.5:4b'],
+              error: null,
+            }),
+          };
+        }
+        if (input.endsWith('/api/replays')) {
+          return {
+            ok: true,
+            json: async () => ({
+              replays: [
+                {
+                  id: 'rep-1',
+                  scenario_id: 'hospital-ransomware',
+                  scenario_name: 'Hôpital',
+                  provider: 'ollama',
+                  model: 'gemma4:12b',
+                  winner: 'blue',
+                  created_at: '2026-12-27T00:00:00Z',
+                  event_count: 1,
+                },
+              ],
+            }),
+          };
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            schema_version: '1.0',
+            id: 'rep-1',
+            created_at: '2026-12-27T00:00:00Z',
+            scenario_id: 'hospital-ransomware',
+            scenario_name: 'Hôpital',
+            provider: 'ollama',
+            model: 'gemma4:12b',
+            seed: 42,
+            winner: 'blue',
+            events: [{ t_ms: 0, event: { type: 'state_snapshot', data: makeBaseState() } }],
+          }),
+        };
+      }),
+    );
+
+    store.connectWebSocket();
+    store.startSimulation('hospital-ransomware');
+    const startCmd = JSON.parse(sent[0]) as { mode: string; model?: string };
+    expect(startCmd.mode).toBe('ollama');
+    expect(startCmd.model).toBe('qwen3.5:4b');
+
+    await store.fetchProviderStatus();
+    expect(useSimulationStore.getState().ollamaStatus?.available).toBe(true);
+    expect(useSimulationStore.getState().selectedModel).toBe('gemma4:12b');
+
+    await store.fetchReplays();
+    expect(useSimulationStore.getState().availableReplays).toHaveLength(1);
+
+    await store.loadReplayById('rep-1');
+    expect(useSimulationStore.getState().adapterMode).toBe('replay');
+    expect(useSimulationStore.getState().replayMeta?.model).toBe('gemma4:12b');
+    vi.unstubAllGlobals();
   });
 });

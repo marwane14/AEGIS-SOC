@@ -20,6 +20,7 @@ class TokenUsage(BaseModel):
     completion_tokens: int = 0
     total_tokens: int = 0
     latency_ms: int = 0
+    generation_ms: int = 0
     estimated_cost_usd: float = 0.0
 
 
@@ -30,6 +31,14 @@ class AgentDecision(BaseModel):
     summary: str
     tool_calls: list[ToolCallRequest] = Field(default_factory=list)
     usage: TokenUsage = Field(default_factory=TokenUsage)
+
+
+class ProviderError(RuntimeError):
+    """Raised when an LLM provider fails after retries or cannot respond safely."""
+
+    def __init__(self, message: str, *, retryable: bool = True) -> None:
+        super().__init__(message)
+        self.retryable = retryable
 
 
 class LLMProvider(ABC):
@@ -46,3 +55,7 @@ class LLMProvider(ABC):
         tool_definitions: list[dict[str, Any]],
     ) -> AgentDecision:
         """Produce a structured tactical decision from a fog-of-war observation."""
+
+    async def aclose(self) -> None:
+        """Optional cleanup hook for HTTP clients or session resources."""
+        return None

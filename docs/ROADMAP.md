@@ -47,16 +47,16 @@ Développement structuré en 5 phases livrables et vérifiables. Aucune phase ne
 
 ---
 
-## Phase 3 — Orchestration Multi-Agents LLM Live
-- [ ] Implémenter `OllamaProvider` natif (`/api/chat`) optimisé pour la machine locale :
+## Phase 3 — Orchestration Multi-Agents LLM Live — Terminée
+- [x] Implémenter `OllamaProvider` natif (`/api/chat`) optimisé pour la machine locale :
   - `gemma4:12b` principal (`num_ctx=4096`, `num_predict=512`, `keep_alive="10m"`)
   - `qwen3.5:4b` en fallback éco (`num_ctx=4096`)
   - Extraction séparée de `message.thinking` et `message.tool_calls`
   - Un seul modèle résident chargé en VRAM pour Red & Blue
-- [ ] Implémenter `GeminiProvider` et `OpenAICompatibleProvider` (optionnels)
-- [ ] Intégrer la validation stricte des *tool calls* avec feedback d'erreur / retry borné (max 2)
-- [ ] Ajouter le coupe-circuit `SIM_MAX_LLM_CALLS` et la télémétrie tokens/latence dans le HUD
-- [ ] Enregistrer **1 à 2 replays JSON de référence** générés avec un vrai modèle LLM local (`gemma4:12b`) et les embarquer dans `scenarios/replays/`
+- [x] Implémenter `GeminiProvider` et `OpenAICompatibleProvider` (optionnels)
+- [x] Intégrer la validation stricte des *tool calls* avec feedback d'erreur / retry borné (max 2)
+- [x] Ajouter le coupe-circuit `SIM_MAX_LLM_CALLS` et la télémétrie tokens/latence dans le HUD
+- [x] Enregistrer **1 à 2 replays JSON de référence** générés avec un vrai modèle LLM local (`gemma4:12b`) et les embarquer dans `scenarios/replays/`
 
 **Critères d'acceptation** : partie complète Red vs Blue pilotée en direct par Ollama local sans thrashing VRAM, `thinking` affiché proprement dans l'Agent War-Room, replay réel exporté et rejouable sans clé API.
 

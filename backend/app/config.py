@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     ollama_num_ctx: int = 4096
     ollama_num_predict: int = 512
     ollama_keep_alive: str = "10m"
+    ollama_timeout_seconds: float = 60.0
+    llm_max_retries: int = 2
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"

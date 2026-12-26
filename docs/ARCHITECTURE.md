@@ -155,9 +155,12 @@ Tous les providers implémentent la même interface asynchrone retournant :
   - leur sous-ensemble d'outils autorisés.
 - **Support natif `thinking`** : utilisation de l'endpoint natif Ollama `/api/chat` (plutôt que le wrapper compatible OpenAI) pour séparer proprement `message.thinking` de `message.tool_calls` et plafonner `num_predict=512`.
 
-### 4.3 Garde-fous budget & latence
-- `SIM_MAX_LLM_CALLS` : plafond strict par partie (défaut `60`). En cas d'atteinte, bascule propre en mode pause ou `demo` heuristique avec notification UI.
-- **Compact State Digest** : chaque appel LLM reçoit un résumé JSON structuré (nœuds visibles, derniers événements, outils disponibles) au lieu d'un historique brut grandissant.
+### 4.3 Garde-fous budget, retry & latence
+- `SIM_MAX_LLM_CALLS` : plafond strict par partie (défaut `60`). En cas d'atteinte, bascule propre vers `DemoHeuristicProvider` avec notification SIEM `LLM-Budget` unique et sans dépasser le plafond de compteur.
+- `LLM_MAX_RETRIES` : tentatives bornées (défaut `2`) avec feedback d'erreur précis (JSON mal formé, outil hors périmètre, dépassement `num_predict`). Si un modèle Ollama rejette `think: true` (HTTP 400), le provider désactive automatiquement le flag pour la session.
+- `OLLAMA_TIMEOUT_SECONDS` : timeout HTTP explicite (défaut `60.0` s) ; en cas d'indisponibilité ou d'échec persistant, `AgentOrchestrator` émet une alerte SIEM `LLM-Guardrail` et exécute un tour heuristique de secours pour empêcher tout freeze ou crash.
+- **Inférence WebSocket non bloquante** : `SimulationSession._run_loop` libère `self._lock` pendant l'appel `await decide_for_turn(...)`, garantissant une réactivité immédiate sur `pause`, `human_action` et `approval_decision`.
+- **Compact State Digest** : chaque appel LLM reçoit un résumé JSON structuré (nœuds visibles, derniers événements, `recent_actions` borné à 5, outils compacts) au lieu d'un historique brut grandissant.
 - `SIM_AGENT_INTERVAL_TICKS` : les agents délibèrent à cadence régulière indépendamment des animations fluides du frontend.
 
 ---
@@ -168,13 +171,14 @@ Source de vérité Pydantic v2 strictement synchronisée avec `frontend/src/type
 
 ### Endpoints REST (`response_model` strict)
 - `GET /api/health` → `HealthResponse` (`status`, `service`, `default_provider`, `ollama_model`, `scenarios_available`).
+- `GET /api/providers/ollama/status` → `OllamaStatusResponse` (`available`, `base_url`, `configured_model`, `installed_models`, `error`).
 - `GET /api/scenarios` → `ScenariosResponse` (`scenarios: ScenarioSummary[]`).
 - `GET /api/replays` → `ReplaysResponse` (`replays: ReplaySummary[]`).
 - `GET /api/replays/{id}` → `ReplayFile` (`schema_version: "1.0"`, métadonnées + `events[]`).
 
 ### Commandes WebSocket (Client → Serveur, union discriminée `ClientCommand`)
 ```json
-{ "type": "start", "scenario_id": "hospital-ransomware", "mode": "demo", "seed": 42, "hitl_gate_enabled": true }
+{ "type": "start", "scenario_id": "hospital-ransomware", "mode": "demo", "model": null, "seed": 42, "hitl_gate_enabled": true }
 { "type": "pause" }
 { "type": "resume" }
 { "type": "reset" }

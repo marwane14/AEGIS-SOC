@@ -7,7 +7,8 @@
 ## Phase active
 - **Phase 1 : Moteur de Simulation & Scénarios (Backend Core)** → **Terminée, auditée et poussée sur GitHub (`8d3836b`)**
 - **Phase 2 : Interface SOC Tactique Temps Réel (Frontend Core)** → **Terminée, vérifiée et poussée sur GitHub**
-- **Prochaine étape immédiate** : Lancer la **Phase 3 (Orchestration Multi-Agents Ollama Live `gemma4:12b` / `qwen3.5:4b`)** dans un nouveau tchat propre.
+- **Phase 3 : Orchestration Multi-Agents Ollama Live (`gemma4:12b` / `qwen3.5:4b`)** → **Terminée, vérifiée et poussée sur GitHub (`origin/main`)**
+- **Prochaine étape immédiate** : Ouvrir un nouveau tchat propre pour la **Phase 4 (Mode Web Demo Standalone, Finitions & Vitrine GitHub)**.
 
 ---
 
@@ -79,5 +80,30 @@
   - Frontend : `npm.cmd run typecheck` (0 erreur), `npm.cmd run test` (**4/4 verts**), `npm.cmd run build` (build `dist/` OK).
   - Inspection visuelle 1920×1080 : **0 erreur console**, WebSocket sain, toutes les interactions validées.
 
+## Ce qui a été livré en Phase 3 (Vérifié)
+- **Intégration Ollama native (`/api/chat`)** (`backend/app/agents/providers/ollama.py`, `prompts.py`, `parsing.py`) :
+  - Paramètres verrouillés : `num_ctx=4096`, `num_predict=512`, `keep_alive="10m"`, `stream=False`, et partage strict du **même modèle résident** en VRAM entre Red et Blue.
+  - Séparation propre de `message.thinking` et `message.tool_calls` (avec fallback `<think>...</think>` et nettoyage des jetons de contrôle Gemma 4 comme `<|channel>thought`, `<channel|>`).
+  - Correctif réel découvert sur Ollama v0.40.26 : envoi explicite de `"think": false` dès le **1er retry** après `done_reason="length"` (l'omission laissait le *thinking* actif par défaut), réduisant fortement fallbacks (**5/15 → 1/19**) et latence des retries.
+  - Télémétrie `avg_tokens_per_sec` calculée uniquement sur la **génération** (`eval_count / eval_duration` côté Ollama via `TokenUsage.generation_ms`, tokens de sortie / latence côté cloud) au lieu d'inclure `prompt_eval_count`.
+  - Sonde de disponibilité `check_ollama_status` exposée via `GET /api/providers/ollama/status`.
+- **Providers cloud optionnels & Factory** (`gemini.py`, `openai_compat.py`, `factory.py`) :
+  - `GeminiProvider` (clé via en-tête `x-goog-api-key`) et `OpenAICompatibleProvider` (`Authorization: Bearer`), tous deux avec masquage automatique des secrets dans les erreurs (`sanitize_error_message`) et 0 import FastAPI.
+  - `httpx>=0.28.0` déplacé dans les dépendances principales (`backend/pyproject.toml`), nouvelles variables `OLLAMA_TIMEOUT_SECONDS=60.0` et `LLM_MAX_RETRIES=2` synchronisées dans `config.py` et `.env.example`.
+  - Docstrings tactiques ajoutées aux 15 schémas `*Args` et génération de schémas JSON compacts dans `backend/app/engine/tools.py`.
+- **Robustesse anti-crash & WebSocket non bloquant** (`orchestrator.py`, `engine.py`, `ws.py`) :
+  - `AgentOrchestrator` découpé en `prepare_turn` / `decide_for_turn` / `execute_prepared_decision`, suivi `recent_actions` (5 dernières actions par équipe), fallback heuristique sécurisé (`LLM-Guardrail`) en cas de timeout/crash/JSON invalide, et coupe-circuit budget `SIM_MAX_LLM_CALLS` (`LLM-Budget`).
+  - `ws.py` libère `self._lock` pendant `await decide_for_turn(...)` : `pause`, `human_action` et `approval_decision` restent immédiatement réactifs même pendant une inférence LLM lente.
+- **Synchronisation Frontend & HUD** (`types/simulation.ts`, `useSimulationStore.ts`, `TopCommandBar.tsx`, `App.tsx`, `docs/ARCHITECTURE.md`) :
+  - Sélecteur Mode/Modèle (`Demo · Heuristique`, `Ollama · gemma4:12b`, `Ollama · qwen3.5:4b`, `Gemini · Cloud`, `OpenAI · Compat`) avec témoin vert Ollama en ligne.
+  - Menu **Replays** (lecture en 1 clic des replays serveur + import `.json`) et affichage `avg_tokens_per_sec` dans le badge LLM.
+- **Tests en conditions réelles Ollama** :
+  - `gemma4:12b` (partie complète `hospital-ransomware`, 60 ticks) : **18/19 tours LLM réels** (1 seul fallback), victoire **`BLUE`**, SLA final **`100,0 %`**, pertes **`480 €`**, MTTD/MTTR **`3,75 s / 9,0 s`**, **136 événements** enregistrés dans `scenarios/replays/replay-hospital-ransomware-ollama-gemma4.json` (modèle unique résident confirmé via `/api/ps=['gemma4:12b']`).
+  - `qwen3.5:4b` (smoke test 2 tours séquentiel) : Red `15,77 s` (`scan_subnet`, `ok=True`), Blue `3,13 s` (`inspect_node_logs`, `ok=True`), ~`3,0 Gio` VRAM (`size_vram_mb=3047`).
+- **Vérifications finales** :
+  - Backend : `ruff check .` (0 erreur), `pytest` (**28/28 verts**, couverture moteur **91 %**).
+  - Frontend : `npm.cmd run typecheck` (0 erreur), `npm.cmd run test` (**5/5 verts**), `npm.cmd run build` (build `dist/` OK).
+  - Inspection visuelle 1920×1080 : **0 erreur console**, barre supérieure sur 1 seule ligne, témoin Ollama vert, lecture du replay réel `gemma4:12b` (`136/136`) avec blocs `thinking` réels et modale `Débriefing Post-Mortem` (`BLUE TEAM`, `82/100`, SLA `100.0%`).
+
 ## Points ouverts / Prérequis avant suite
-1. Lancement de la **Phase 3** (dans un nouveau tchat propre) : `OllamaProvider` natif (`/api/chat` avec `gemma4:12b` / `qwen3.5:4b`, `num_ctx=4096`, `num_predict=512`, `keep_alive=10m`, modèle unique résident en VRAM) + enregistrement de 1–2 replays JSON réels.
+1. Lancement de la **Phase 4** dans un nouveau tchat propre : mode Web Demo 100 % statique, CI GitHub Actions, script de lancement 1 commande et vidéo Hero pour le `README.md`.

@@ -8,16 +8,25 @@ import { TopologyCanvas } from './components/TopologyCanvas';
 import { useSimulationStore } from './store/useSimulationStore';
 
 export default function App() {
-  const { fetchScenarios, connectWebSocket, disconnectAdapter, lastError, clearError } =
-    useSimulationStore();
+  const {
+    fetchScenarios,
+    fetchProviderStatus,
+    fetchReplays,
+    connectWebSocket,
+    disconnectAdapter,
+    lastError,
+    clearError,
+  } = useSimulationStore();
 
   useEffect(() => {
     void fetchScenarios();
+    void fetchProviderStatus();
+    void fetchReplays();
     connectWebSocket();
     return () => {
       disconnectAdapter();
     };
-  }, [fetchScenarios, connectWebSocket, disconnectAdapter]);
+  }, [fetchScenarios, fetchProviderStatus, fetchReplays, connectWebSocket, disconnectAdapter]);
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#070B14] text-slate-100">

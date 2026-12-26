@@ -7,8 +7,10 @@ import json
 from fastapi import APIRouter, HTTPException
 from pydantic import ValidationError
 
+from app.agents.providers.ollama import check_ollama_status
 from app.api.schemas import (
     HealthResponse,
+    OllamaStatusResponse,
     ReplaysResponse,
     ReplaySummary,
     ScenariosResponse,
@@ -29,6 +31,12 @@ async def get_health() -> HealthResponse:
         ollama_model=settings.ollama_model,
         scenarios_available=len(scenarios),
     )
+
+
+@router.get("/providers/ollama/status", response_model=OllamaStatusResponse)
+async def get_ollama_status() -> OllamaStatusResponse:
+    status = await check_ollama_status(settings.ollama_base_url, settings.ollama_model)
+    return OllamaStatusResponse.model_validate(status)
 
 
 @router.get("/scenarios", response_model=ScenariosResponse)

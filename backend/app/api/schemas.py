@@ -63,6 +63,14 @@ class ReplaysResponse(BaseModel):
     replays: list[ReplaySummary]
 
 
+class OllamaStatusResponse(BaseModel):
+    available: bool
+    base_url: str
+    configured_model: str
+    installed_models: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
 # ---------------------------------------------------------------------------
 # WebSocket Client -> Server Commands
 # ---------------------------------------------------------------------------
@@ -72,6 +80,7 @@ class StartCommand(BaseModel):
     type: Literal["start"] = "start"
     scenario_id: str = "hospital-ransomware"
     mode: Literal["demo", "ollama", "gemini", "openai", "replay"] = "demo"
+    model: str | None = None
     seed: int = 42
     hitl_gate_enabled: bool = True
     tick_ms: int | None = Field(default=None, ge=20, le=5000)

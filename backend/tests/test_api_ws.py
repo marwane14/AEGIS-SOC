@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from app.agents.providers.demo import DemoHeuristicProvider
 from app.api.schemas import HealthResponse, ReplaysResponse, ScenariosResponse
 from app.config import settings
 from app.engine.recorder import ReplayFile
@@ -143,4 +146,62 @@ def test_websocket_pause_resume_speed_reset_and_invalid_commands() -> None:
         assert reset_snap["data"]["tick"] == 0
         assert reset_snap["data"]["paused"] is False
         assert reset_snap["data"]["scenario_id"] == "fintech-exfiltration"
+
+
+def test_websocket_remains_responsive_during_slow_llm_inference(monkeypatch) -> None:
+    class _SlowProvider(DemoHeuristicProvider):
+        provider_name = "slow-mock"
+        model_name = "slow-v1"
+
+        async def decide(self, team, observation, tool_definitions):
+            await asyncio.sleep(0.35)
+            return await super().decide(team, observation, tool_definitions)
+
+    monkeypatch.setattr(
+        "app.api.ws.create_provider",
+        lambda mode, seed, cfg, model_override=None: _SlowProvider(seed=seed),
+    )
+
+    client = TestClient(app)
+    with client.websocket_connect("/ws/simulation") as ws:
+        ws.send_json(
+            {
+                "type": "start",
+                "scenario_id": "hospital-ransomware",
+                "mode": "ollama",
+                "model": "gemma4:12b",
+                "seed": 42,
+                "tick_ms": 25,
+                "agent_interval_ticks": 1,
+            }
+        )
+        snap = ws.receive_json()
+        assert snap["type"] == "state_snapshot"
+
+        # Wait briefly so tick 1 triggers the slow provider call
+        time.sleep(0.08)
+        t0 = time.perf_counter()
+        ws.send_json({"type": "pause"})
+        ws.send_json(
+            {
+                "type": "human_action",
+                "tool": "inspect_node_logs",
+                "args": {"node_id": "ws-reception"},
+            }
+        )
+
+        saw_paused = False
+        saw_human_action = False
+        for _ in range(30):
+            msg = ws.receive_json()
+            if msg["type"] == "state_snapshot" and msg["data"]["paused"] is True:
+                saw_paused = True
+            if msg["type"] == "agent_action" and msg["data"]["team"] == "human":
+                saw_human_action = True
+            if saw_paused and saw_human_action:
+                break
+        elapsed = time.perf_counter() - t0
+        assert saw_paused is True
+        assert saw_human_action is True
+        assert elapsed < 0.30
 

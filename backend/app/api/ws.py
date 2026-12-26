@@ -10,7 +10,9 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from app.agents.orchestrator import AgentOrchestrator
+from app.agents.providers.base import LLMProvider
 from app.agents.providers.demo import DemoHeuristicProvider
+from app.agents.providers.factory import create_provider
 from app.api.schemas import (
     CLIENT_COMMAND_ADAPTER,
     ApprovalDecisionCommand,
@@ -43,6 +45,7 @@ class SimulationSession:
     def __init__(self, websocket: WebSocket) -> None:
         self.ws = websocket
         self.engine: SimulationEngine | None = None
+        self.provider: LLMProvider | None = None
         self.orchestrator: AgentOrchestrator | None = None
         self.recorder: ReplayRecorder | None = None
         self._last_start: StartCommand | None = None
@@ -61,8 +64,16 @@ class SimulationSession:
                 self.recorder.set_winner(self.engine.state.winner)
         await self.ws.send_json(event)
 
+    async def close_provider(self) -> None:
+        if self.provider is not None:
+            with contextlib.suppress(Exception):
+                await self.provider.aclose()
+            self.provider = None
+
     async def start(self, cmd: StartCommand) -> None:
         await self.stop_loop()
+        await self.close_provider()
+
         tick_ms = cmd.tick_ms if cmd.tick_ms is not None else settings.sim_tick_ms
         agent_interval = (
             cmd.agent_interval_ticks
@@ -76,8 +87,19 @@ class SimulationSession:
             await self.send_error(str(exc))
             return
 
+        try:
+            provider = create_provider(
+                cmd.mode, cmd.seed, settings, model_override=cmd.model
+            )
+        except ValueError as exc:
+            await self.send_error(str(exc))
+            return
+
         self._last_start = cmd.model_copy(deep=True)
-        provider = DemoHeuristicProvider(seed=cmd.seed)
+        self.provider = provider
+        fallback_provider = (
+            DemoHeuristicProvider(seed=cmd.seed) if cmd.mode != "demo" else None
+        )
 
         self.engine = SimulationEngine(
             scenario=scenario,
@@ -91,6 +113,7 @@ class SimulationSession:
             engine=self.engine,
             provider=provider,
             agent_interval_ticks=max(1, agent_interval),
+            fallback_provider=fallback_provider,
         )
         self.recorder = ReplayRecorder(
             scenario_id=scenario.id,
@@ -111,6 +134,10 @@ class SimulationSession:
             while self.engine is not None and not self.engine.state.ended:
                 sleep_s = (self.engine.state.tick_ms / 1000.0) / max(0.25, self.engine.state.speed)
                 await asyncio.sleep(sleep_s)
+
+                turn = None
+                current_engine: SimulationEngine | None = None
+                current_orch: AgentOrchestrator | None = None
                 async with self._lock:
                     if self.engine is None or self.engine.state.ended or self.engine.state.paused:
                         continue
@@ -118,9 +145,23 @@ class SimulationSession:
                     for evt in self.engine.drain_events():
                         await self.send_and_record(evt)
                     if self.orchestrator is not None and not self.engine.state.ended:
-                        agent_events = await self.orchestrator.maybe_step_agents()
-                        for evt in agent_events:
-                            await self.send_and_record(evt)
+                        turn = self.orchestrator.prepare_turn()
+                        current_engine = self.engine
+                        current_orch = self.orchestrator
+
+                # Perform potentially slow LLM inference OUTSIDE self._lock so Pause,
+                # HITL approvals, and Human overrides stay responsive immediately.
+                if turn is not None and current_orch is not None:
+                    outcome = await current_orch.decide_for_turn(turn)
+                    async with self._lock:
+                        if (
+                            self.engine is current_engine
+                            and self.engine is not None
+                            and not self.engine.state.ended
+                        ):
+                            agent_events = current_orch.execute_prepared_decision(turn, outcome)
+                            for evt in agent_events:
+                                await self.send_and_record(evt)
         except asyncio.CancelledError:
             return
 
@@ -217,3 +258,4 @@ async def simulation_websocket(websocket: WebSocket) -> None:
         pass
     finally:
         await session.stop_loop()
+        await session.close_provider()

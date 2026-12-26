@@ -291,12 +291,21 @@ export interface ReplaysResponse {
   replays: ReplaySummary[];
 }
 
+export interface OllamaStatusResponse {
+  available: boolean;
+  base_url: string;
+  configured_model: string;
+  installed_models: string[];
+  error: string | null;
+}
+
 // WebSocket Client -> Server Commands
 export type ClientCommand =
   | {
       type: 'start';
       scenario_id: string;
       mode?: SimulationMode;
+      model?: string | null;
       seed?: number;
       hitl_gate_enabled?: boolean;
       tick_ms?: number;

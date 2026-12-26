@@ -6,10 +6,14 @@ import type {
   AgentThoughtData,
   ConnectionStatus,
   CrisisEventType,
+  HealthResponse,
+  OllamaStatusResponse,
   ReplayFile,
+  ReplaySummary,
   ScenarioSummary,
   ServerEvent,
   SiemFilter,
+  SimulationMode,
   SimulationState,
   ToolExecutionResult,
   WarRoomTab,
@@ -30,6 +34,10 @@ interface SimulationStore {
   adapterMode: 'websocket' | 'replay';
   scenarios: ScenarioSummary[];
   selectedScenarioId: string;
+  selectedMode: Exclude<SimulationMode, 'replay'>;
+  selectedModel: string;
+  ollamaStatus: OllamaStatusResponse | null;
+  availableReplays: ReplaySummary[];
   state: SimulationState | null;
   thoughts: ThoughtEntry[];
   actions: ActionEntry[];
@@ -45,6 +53,7 @@ interface SimulationStore {
 
   // Actions
   setSelectedScenarioId: (id: string) => void;
+  setSelectedModeAndModel: (mode: Exclude<SimulationMode, 'replay'>, model?: string) => void;
   setSiemFilter: (filter: SiemFilter) => void;
   setWarRoomTab: (tab: WarRoomTab) => void;
   setSelectedNodeId: (nodeId: string | null) => void;
@@ -52,6 +61,9 @@ interface SimulationStore {
   toggleSound: () => void;
   clearError: () => void;
   fetchScenarios: () => Promise<void>;
+  fetchProviderStatus: () => Promise<void>;
+  fetchReplays: () => Promise<void>;
+  loadReplayById: (replayId: string) => Promise<void>;
   connectWebSocket: () => void;
   disconnectAdapter: () => void;
   startSimulation: (scenarioId?: string) => void;
@@ -117,6 +129,10 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   adapterMode: 'websocket',
   scenarios: FALLBACK_SCENARIOS,
   selectedScenarioId: 'hospital-ransomware',
+  selectedMode: 'demo',
+  selectedModel: 'gemma4:12b',
+  ollamaStatus: null,
+  availableReplays: [],
   state: null,
   thoughts: [],
   actions: [],
@@ -131,6 +147,11 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   replayProgress: null,
 
   setSelectedScenarioId: (id) => set({ selectedScenarioId: id }),
+  setSelectedModeAndModel: (mode, model) =>
+    set((s) => ({
+      selectedMode: mode,
+      selectedModel: model ?? s.selectedModel,
+    })),
   setSiemFilter: (filter) => set({ siemFilter: filter }),
   setWarRoomTab: (tab) => set({ warRoomTab: tab }),
   setSelectedNodeId: (nodeId) => set({ selectedNodeId: nodeId }),
@@ -148,6 +169,60 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       }
     } catch {
       // Keep fallback scenarios cleanly when backend is offline
+    }
+  },
+
+  fetchProviderStatus: async () => {
+    try {
+      const healthRes = await fetch('/api/health');
+      if (healthRes.ok) {
+        const health = (await healthRes.json()) as HealthResponse;
+        if (health.ollama_model) {
+          set({ selectedModel: health.ollama_model });
+        }
+      }
+    } catch {
+      // Ignore cleanly when backend is offline
+    }
+    try {
+      const ollamaRes = await fetch('/api/providers/ollama/status');
+      if (ollamaRes.ok) {
+        const status = (await ollamaRes.json()) as OllamaStatusResponse;
+        set({ ollamaStatus: status });
+      }
+    } catch {
+      // Ignore cleanly when Ollama status route is unavailable
+    }
+  },
+
+  fetchReplays: async () => {
+    try {
+      const res = await fetch('/api/replays');
+      if (!res.ok) return;
+      const payload = (await res.json()) as { replays?: ReplaySummary[] };
+      if (Array.isArray(payload.replays)) {
+        set({ availableReplays: payload.replays });
+      }
+    } catch {
+      // Keep existing replay list when backend is offline
+    }
+  },
+
+  loadReplayById: async (replayId) => {
+    try {
+      const res = await fetch(`/api/replays/${encodeURIComponent(replayId)}`);
+      if (!res.ok) {
+        set({ lastError: `Impossible de charger le replay '${replayId}'.` });
+        return;
+      }
+      const replay = (await res.json()) as ReplayFile;
+      if (replay && replay.schema_version === '1.0' && Array.isArray(replay.events)) {
+        get().loadReplay(replay);
+      } else {
+        set({ lastError: `Format de replay invalide pour '${replayId}'.` });
+      }
+    } catch {
+      set({ lastError: `Erreur réseau lors du chargement du replay '${replayId}'.` });
     }
   },
 
@@ -179,6 +254,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
 
   startSimulation: (scenarioId) => {
     const sid = scenarioId ?? get().selectedScenarioId;
+    const mode = get().selectedMode;
+    const model = mode === 'ollama' ? get().selectedModel : null;
     set({
       selectedScenarioId: sid,
       thoughts: [],
@@ -192,7 +269,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     activeAdapter?.sendCommand({
       type: 'start',
       scenario_id: sid,
-      mode: 'demo',
+      mode,
+      ...(model ? { model } : {}),
       seed: 42,
       hitl_gate_enabled: get().state?.hitl_gate_enabled ?? true,
     });
@@ -452,6 +530,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
           JSON.stringify(event.data.replay, null, 2),
           'application/json',
         );
+        void get().fetchReplays();
         break;
       }
 
