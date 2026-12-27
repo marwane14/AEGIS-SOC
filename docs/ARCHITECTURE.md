@@ -232,18 +232,19 @@ Le frontend utilise un **`DataSourceAdapter`** découplé (3 implémentations) :
 
 ---
 
-## 7. Direction UI/UX — "Dark Tactical Command Center Premium"
+## 7. Direction UI/UX — "Canvas-First Tactical Command Center" (Phase 5)
 
-- **Esthétique** : sobre, dense mais ultra-lisible à 1080p (inspiré CrowdStrike Falcon / Palantir / Linear Dark).
+- **Esthétique** : *Linear Dark* ultra-aéré, **100 % lisible par l'animation** sans mur de texte permanent.
 - **Palette sémantique stricte** :
-  - Fond principal : `#070B14` / Surfaces : `#0B1120` / Bordures fines : `rgba(148,163,184,0.14)`
-  - Red Team / Compromission : `#F43F5E`
-  - Blue Team / Défense : `#06B6D4`
-  - Alerte / En attente HITL : `#F59E0B`
-  - Sain / Corrigé : `#10B981`
-- **Typographie** : `Inter` (interface) + `JetBrains Mono` (logs SIEM, adresses, métriques, tool calls).
-- **Layout 100vh sans scroll global** :
-  1. **Top Command Bar** : logo AEGIS-SOC, badge DEFCON, disponibilité métier, score menace, sélecteur de scénario/mode, Play/Pause/Vitesse, budget tokens.
-  2. **Colonne gauche (~24 %)** : *Agent War-Room* (onglets Red / Blue, flux `thinking`, tool calls compacts) + mini matrice MITRE ATT&CK.
-  3. **Zone centrale (~52 %)** : *Carte topologique interactive animée* (zones réseau délimitées, paquets/flux animés, halo de compromission, clic sur nœud → panneau d'override tactique).
-  4. **Colonne droite (~24 %)** : *Flux SIEM / EDR temps réel* filtrable + file *Approbations Humaines (HITL)*.
+  - Fond principal : `#070B14` (grille tactique subtile) / Surfaces glassmorphism : `#0B1120`/78–94% + `backdrop-blur-xl/2xl` / Bordures fines : `rgba(148,163,184,0.14)`
+  - Red Team / Compromission / Ransomware : `#F43F5E`
+  - Blue Team / Défense / Confinement : `#06B6D4`
+  - Alerte / Scan / Validation HITL : `#F59E0B`
+  - Sain / Correctif / Restauration : `#10B981`
+- **Typographie** : `Inter` (interface) + `JetBrains Mono` (métriques, IP, logs SIEM, tool calls, MITRE).
+- **Architecture plein écran (`100vw × 100vh`)** :
+  1. **Carte topologique plein écran (`TopologyCanvas.tsx` + `TacticalEffectsLayer.tsx`)** : repère `1600×900` centré avec zones `DMZ`, `INTERNAL`, `RESTRICTED` espacées, liens Bézier épurés (icône circulaire `✕` sur liens isolés), cartes `228×84` à micro-badges persistants (clé compromise, bouclier EDR, CVE, cadenas chiffré) et couche d'animations vectorielles éphémères synchronisée avec `SimulationEvent`.
+  2. **3 îlots flottants supérieurs (`FloatingTopBar.tsx`)** : *Contexte & Configuration* (gauche), *3 KPIs vitaux (`DEFCON`, `SLA %`, `Pertes €`) + popover `Télémétrie`* (centre, affiche `Heuristique (local)` sans `t/s` hors mode LLM), *Pilotage direct (`Play/Pause`, `Reset`, `1x/2x`, `⚡ Crise`, `Bilan`)* (droite).
+  3. **2 tiroirs latéraux escamotables fermés par défaut** : onglet discret `IA` à gauche (`AgentWarRoom.tsx`, point lumineux d'activité Red/Blue + matrice MITRE) et onglet discret `SIEM` à droite (`SiemHitlPanel.tsx`, badge d'alertes non lues + filtre `Tout/Red/Blue/Tools`), ouverts en overlay translucide sans comprimer la carte.
+  4. **Interactions contextuelles ancrées sur le nœud** : `NodeInspectorCard.tsx` (carte compacte flottante à côté du nœud avec 6 overrides tactiques) et `NodeHitlBubble.tsx` (bulle ambre `[✓]`/`[✕]` avec anneau de compte à rebours au-dessus du nœud ciblé).
+  5. **Pilule « Sous-titre tactique » en bas au centre (`TacticalCaptionBar.tsx`)** : 1 ligne claire + micro-onde d'attente LLM (`Red Team réfléchit…` / `Blue Team analyse…`) + bouton `💭` ouvrant le bloc `thinking` complet + barre de lecture Replay minimaliste intégrée.

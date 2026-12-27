@@ -308,4 +308,138 @@ describe('useSimulationStore', () => {
     expect(useSimulationStore.getState().replayMeta?.model).toBe('gemma4:12b');
     vi.unstubAllGlobals();
   });
+
+  it('tracks Phase 5 visualEffects, compromisedCredNodes, exfiltratedNodes, unreadSiemCount, and clears on reset/seek', () => {
+    const store = useSimulationStore.getState();
+    store.setSiemOpen(false);
+    store.applyServerEvent({ type: 'state_snapshot', data: makeBaseState() });
+
+    // Unread SIEM counter increments when drawer is closed, resets when opened
+    store.applyServerEvent({
+      type: 'siem_log',
+      data: {
+        id: 'evt-unread-1',
+        tick: 1,
+        timestamp_s: 0.5,
+        severity: 'high',
+        source: 'EDR',
+        team: 'red',
+        node_id: 'ws-reception',
+        message: 'Suspicious process',
+        mitre_phase: null,
+        mitre_technique: null,
+      },
+    });
+    expect(useSimulationStore.getState().unreadSiemCount).toBe(1);
+    store.setSiemOpen(true);
+    expect(useSimulationStore.getState().unreadSiemCount).toBe(0);
+
+    // Harvest credentials adds persistent compromised badge & ephemeral effect
+    store.applyServerEvent({
+      type: 'agent_action',
+      data: {
+        ok: true,
+        team: 'red',
+        tool: 'harvest_credentials',
+        args: { target_node: 'ws-reception' },
+        target_node: 'ws-reception',
+        summary: 'Harvested creds',
+        pending_approval_id: null,
+        mitre_phase: 'Credential Access',
+        mitre_technique_id: 'T1003',
+        mitre_technique_name: 'OS Credential Dumping',
+        details: { harvested: ['ws-reception->ad-01'] },
+      },
+    });
+    expect(useSimulationStore.getState().compromisedCredNodes).toContain('ws-reception');
+    expect(useSimulationStore.getState().visualEffects).toHaveLength(1);
+    expect(useSimulationStore.getState().nodeBubbles['ws-reception']?.text).toBe('🔓 Identifiants volés');
+    expect(useSimulationStore.getState().tacticalCaption?.text).toContain("Vol d'identifiants");
+
+    // Exfiltration records persistent exfiltrated node
+    store.applyServerEvent({
+      type: 'agent_action',
+      data: {
+        ok: true,
+        team: 'red',
+        tool: 'exfiltrate_data',
+        args: { target_node: 'ws-reception' },
+        target_node: 'ws-reception',
+        summary: 'Exfiltrated data',
+        pending_approval_id: null,
+        mitre_phase: 'Exfiltration',
+        mitre_technique_id: 'T1041',
+        mitre_technique_name: 'Exfiltration Over C2 Channel',
+        details: {},
+      },
+    });
+    expect(useSimulationStore.getState().exfiltratedNodes).toContain('ws-reception');
+
+    // Revoke credentials clears compromised badge
+    store.applyServerEvent({
+      type: 'agent_action',
+      data: {
+        ok: true,
+        team: 'blue',
+        tool: 'revoke_credentials',
+        args: { node_id: 'ws-reception' },
+        target_node: 'ws-reception',
+        summary: 'Revoked creds',
+        pending_approval_id: null,
+        mitre_phase: null,
+        mitre_technique_id: null,
+        mitre_technique_name: null,
+        details: { revoked: ['ws-reception->ad-01'] },
+      },
+    });
+    expect(useSimulationStore.getState().compromisedCredNodes).not.toContain('ws-reception');
+    // Strictly 1 bubble per node — latest action replaces previous bubble cleanly
+    expect(useSimulationStore.getState().nodeBubbles['ws-reception']?.text).toBe('🔑 Accès révoqués');
+
+    // Reset clears effects, bubbles, and exfiltration state
+    store.resetSimulation();
+    expect(useSimulationStore.getState().visualEffects).toHaveLength(0);
+    expect(Object.keys(useSimulationStore.getState().nodeBubbles)).toHaveLength(0);
+    expect(useSimulationStore.getState().exfiltratedNodes).toHaveLength(0);
+    expect(useSimulationStore.getState().tacticalCaption).toBeNull();
+
+    // Replay seek suppresses stale burst of effects
+    store.loadReplay({
+      schema_version: '1.0',
+      id: 'rep-fx',
+      created_at: '2026-12-27T00:00:00Z',
+      scenario_id: 'hospital-ransomware',
+      scenario_name: 'Hôpital',
+      provider: 'ollama',
+      model: 'gemma4:12b',
+      seed: 42,
+      winner: null,
+      events: [
+        { t_ms: 0, event: { type: 'state_snapshot', data: makeBaseState() } },
+        {
+          t_ms: 500,
+          event: {
+            type: 'agent_action',
+            data: {
+              ok: true,
+              team: 'red',
+              tool: 'harvest_credentials',
+              args: { target_node: 'ws-reception' },
+              target_node: 'ws-reception',
+              summary: 'Harvested creds',
+              pending_approval_id: null,
+              mitre_phase: 'Credential Access',
+              mitre_technique_id: 'T1003',
+              mitre_technique_name: 'OS Credential Dumping',
+              details: { harvested: ['ws-reception->ad-01'] },
+            },
+          },
+        },
+      ],
+    });
+    store.replaySeek(1);
+    expect(useSimulationStore.getState().compromisedCredNodes).toContain('ws-reception');
+    expect(useSimulationStore.getState().visualEffects).toHaveLength(0);
+    expect(useSimulationStore.getState().tacticalCaption?.text).toContain("Vol d'identifiants");
+  });
 });

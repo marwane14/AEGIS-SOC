@@ -4,6 +4,15 @@ import { ReplayAdapter, type ReplayProgress } from '../adapters/ReplayAdapter';
 import { StandaloneDemoAdapter } from '../adapters/StandaloneDemoAdapter';
 import { WebSocketAdapter } from '../adapters/WebSocketAdapter';
 import { STANDALONE_SCENARIO_SUMMARIES } from '../standalone/scenarios';
+import {
+  formatActionCaption,
+  formatCrisisCaption,
+  mapEventToEffects,
+  mapEventToNodeBubbles,
+  type NodeToastBubble,
+  type TacticalCaption,
+  type TacticalEffect,
+} from '../types/effects';
 import type {
   AgentThoughtData,
   ConnectionStatus,
@@ -70,6 +79,21 @@ interface SimulationStore {
   replayMeta: { id: string; scenarioName: string; provider: string; model: string } | null;
   replayProgress: ReplayProgress | null;
 
+  // Phase 5 — Canvas-First UI, Effects & Tactical Caption
+  warRoomOpen: boolean;
+  siemOpen: boolean;
+  unreadSiemCount: number;
+  visualEffects: TacticalEffect[];
+  nodeBubbles: Record<string, NodeToastBubble>;
+  compromisedCredNodes: string[];
+  exfiltratedNodes: string[];
+  tacticalCaption: TacticalCaption | null;
+  captionThinkingOpen: boolean;
+  lastActivityTeam: 'red' | 'blue' | null;
+  lastActivityAt: number;
+  nextExpectedTeam: 'red' | 'blue';
+  lastServerEventAt: number;
+
   // Actions
   setSelectedScenarioId: (id: string) => void;
   setSelectedModeAndModel: (mode: Exclude<SimulationMode, 'replay'>, model?: string) => void;
@@ -77,6 +101,15 @@ interface SimulationStore {
   setWarRoomTab: (tab: WarRoomTab) => void;
   setSelectedNodeId: (nodeId: string | null) => void;
   setShowPostMortem: (show: boolean) => void;
+  setWarRoomOpen: (open: boolean) => void;
+  toggleWarRoom: () => void;
+  setSiemOpen: (open: boolean) => void;
+  toggleSiem: () => void;
+  setCaptionThinkingOpen: (open: boolean) => void;
+  clearVisualEffects: () => void;
+  removeVisualEffect: (id: string) => void;
+  pushVisualEffects: (effects: Omit<TacticalEffect, 'id' | 'createdAt'>[]) => void;
+  pushNodeBubbles: (bubbles: Omit<NodeToastBubble, 'id' | 'createdAt'>[]) => void;
   toggleSound: () => void;
   clearError: () => void;
   initializeSession: () => Promise<void>;
@@ -111,6 +144,45 @@ const FALLBACK_SCENARIOS: ScenarioSummary[] = STANDALONE_SCENARIO_SUMMARIES;
 let activeAdapter: DataSourceAdapter | null = null;
 let thoughtSeq = 0;
 let actionSeq = 0;
+let effectSeq = 0;
+let bubbleSeq = 0;
+let captionSeq = 0;
+let suppressVisualEffects = false;
+const effectTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const bubbleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function clearAllEffectTimers(): void {
+  for (const timer of effectTimers.values()) {
+    clearTimeout(timer);
+  }
+  effectTimers.clear();
+  for (const timer of bubbleTimers.values()) {
+    clearTimeout(timer);
+  }
+  bubbleTimers.clear();
+}
+
+function deriveCompromisedCredNodes(state: SimulationState): string[] {
+  const revoked = new Set(state.revoked_credentials ?? []);
+  const nodes = new Set<string>();
+  for (const cred of state.harvested_credentials ?? []) {
+    if (revoked.has(cred)) continue;
+    const src = cred.split('->')[0];
+    if (src) nodes.add(src);
+  }
+  return Array.from(nodes);
+}
+
+function extractCredSourceNodes(rawList: unknown): string[] {
+  if (!Array.isArray(rawList)) return [];
+  const out: string[] = [];
+  for (const item of rawList) {
+    if (typeof item !== 'string') continue;
+    const src = item.split('->')[0];
+    if (src) out.push(src);
+  }
+  return out;
+}
 
 export function downloadTextFile(filename: string, content: string, mime: string): void {
   const blob = new Blob([content], { type: mime });
@@ -147,6 +219,21 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   replayMeta: null,
   replayProgress: null,
 
+  // Phase 5 defaults (drawers closed by default for canvas-first)
+  warRoomOpen: false,
+  siemOpen: false,
+  unreadSiemCount: 0,
+  visualEffects: [],
+  nodeBubbles: {},
+  compromisedCredNodes: [],
+  exfiltratedNodes: [],
+  tacticalCaption: null,
+  captionThinkingOpen: false,
+  lastActivityTeam: null,
+  lastActivityAt: 0,
+  nextExpectedTeam: 'red',
+  lastServerEventAt: 0,
+
   setSelectedScenarioId: (id) => set({ selectedScenarioId: id }),
   setSelectedModeAndModel: (mode, model) =>
     set((s) => ({
@@ -157,6 +244,96 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   setWarRoomTab: (tab) => set({ warRoomTab: tab }),
   setSelectedNodeId: (nodeId) => set({ selectedNodeId: nodeId }),
   setShowPostMortem: (show) => set({ showPostMortem: show }),
+  setWarRoomOpen: (open) => set({ warRoomOpen: open }),
+  toggleWarRoom: () => set((s) => ({ warRoomOpen: !s.warRoomOpen })),
+  setSiemOpen: (open) =>
+    set((s) => ({
+      siemOpen: open,
+      unreadSiemCount: open ? 0 : s.unreadSiemCount,
+    })),
+  toggleSiem: () =>
+    set((s) => {
+      const next = !s.siemOpen;
+      return {
+        siemOpen: next,
+        unreadSiemCount: next ? 0 : s.unreadSiemCount,
+      };
+    }),
+  setCaptionThinkingOpen: (open) => set({ captionThinkingOpen: open }),
+  clearVisualEffects: () => {
+    clearAllEffectTimers();
+    set({ visualEffects: [], nodeBubbles: {} });
+  },
+  removeVisualEffect: (id) => {
+    const timer = effectTimers.get(id);
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      effectTimers.delete(id);
+    }
+    set((s) => ({
+      visualEffects: s.visualEffects.filter((eff) => eff.id !== id),
+    }));
+  },
+  pushVisualEffects: (effects) => {
+    if (effects.length === 0) return;
+    const now = Date.now();
+    const created: TacticalEffect[] = effects.map((eff) => {
+      effectSeq += 1;
+      const id = `fx-${effectSeq}`;
+      const duration = Math.max(400, eff.durationMs);
+      const timer = setTimeout(() => {
+        effectTimers.delete(id);
+        set((s) => ({
+          visualEffects: s.visualEffects.filter((item) => item.id !== id),
+        }));
+      }, duration);
+      effectTimers.set(id, timer);
+      return {
+        ...eff,
+        id,
+        createdAt: now,
+      };
+    });
+    set((s) => ({
+      visualEffects: [...s.visualEffects, ...created].slice(-18),
+    }));
+  },
+  pushNodeBubbles: (bubbles) => {
+    if (bubbles.length === 0) return;
+    const now = Date.now();
+    const updates: Record<string, NodeToastBubble> = {};
+    for (const b of bubbles) {
+      const prevTimer = bubbleTimers.get(b.nodeId);
+      if (prevTimer !== undefined) {
+        clearTimeout(prevTimer);
+      }
+      bubbleSeq += 1;
+      const id = `bubble-${bubbleSeq}`;
+      const duration = Math.max(800, b.durationMs);
+      const nodeId = b.nodeId;
+      const timer = setTimeout(() => {
+        bubbleTimers.delete(nodeId);
+        set((s) => {
+          if (s.nodeBubbles[nodeId]?.id !== id) return s;
+          const next = { ...s.nodeBubbles };
+          delete next[nodeId];
+          return { nodeBubbles: next };
+        });
+      }, duration);
+      bubbleTimers.set(nodeId, timer);
+      updates[nodeId] = {
+        ...b,
+        id,
+        createdAt: now,
+      };
+    }
+    set((s) => ({
+      nodeBubbles: {
+        ...s.nodeBubbles,
+        ...updates,
+      },
+    }));
+  },
   toggleSound: () => set((s) => ({ soundEnabled: !s.soundEnabled })),
   clearError: () => set({ lastError: null }),
 
@@ -287,6 +464,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     if (activeAdapter) {
       activeAdapter.disconnect();
     }
+    clearAllEffectTimers();
     const wsAdapter = new WebSocketAdapter(
       (event) => get().applyServerEvent(event),
       (status) => set({ connectionStatus: status }),
@@ -296,6 +474,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       adapterMode: 'websocket',
       replayMeta: null,
       replayProgress: null,
+      visualEffects: [],
       lastError: null,
     });
     wsAdapter.connect();
@@ -305,6 +484,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     if (activeAdapter) {
       activeAdapter.disconnect();
     }
+    clearAllEffectTimers();
     const adapter = new StandaloneDemoAdapter(
       (event) => get().applyServerEvent(event),
       (status) => set({ connectionStatus: status }),
@@ -314,6 +494,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       adapterMode: 'standalone',
       replayMeta: null,
       replayProgress: null,
+      visualEffects: [],
       lastError: null,
     });
     adapter.connect();
@@ -324,7 +505,8 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       activeAdapter.disconnect();
       activeAdapter = null;
     }
-    set({ connectionStatus: 'disconnected' });
+    clearAllEffectTimers();
+    set({ connectionStatus: 'disconnected', visualEffects: [] });
   },
 
   startSimulation: (scenarioId) => {
@@ -332,10 +514,22 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
     const useStandalone = !get().backendAvailable || isStandaloneBuild();
     const mode = useStandalone ? 'demo' : get().selectedMode;
     const model = !useStandalone && mode === 'ollama' ? get().selectedModel : null;
+    clearAllEffectTimers();
     set({
       selectedScenarioId: sid,
       thoughts: [],
       actions: [],
+      visualEffects: [],
+      nodeBubbles: {},
+      compromisedCredNodes: [],
+      exfiltratedNodes: [],
+      tacticalCaption: null,
+      captionThinkingOpen: false,
+      unreadSiemCount: 0,
+      lastActivityTeam: null,
+      lastActivityAt: 0,
+      nextExpectedTeam: 'red',
+      lastServerEventAt: Date.now(),
       showPostMortem: false,
       lastError: null,
     });
@@ -369,7 +563,23 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   },
 
   resetSimulation: () => {
-    set({ thoughts: [], actions: [], showPostMortem: false, lastError: null });
+    clearAllEffectTimers();
+    set({
+      thoughts: [],
+      actions: [],
+      visualEffects: [],
+      nodeBubbles: {},
+      compromisedCredNodes: [],
+      exfiltratedNodes: [],
+      tacticalCaption: null,
+      captionThinkingOpen: false,
+      unreadSiemCount: 0,
+      lastActivityTeam: null,
+      lastActivityAt: 0,
+      nextExpectedTeam: 'red',
+      showPostMortem: false,
+      lastError: null,
+    });
     activeAdapter?.sendCommand({ type: 'reset' });
   },
 
@@ -411,6 +621,7 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
 
   loadReplay: (replay, options) => {
     if (activeAdapter) activeAdapter.disconnect();
+    clearAllEffectTimers();
     thoughtSeq = 0;
     actionSeq = 0;
     const adapter = new ReplayAdapter(
@@ -419,13 +630,25 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       (status) => set({ connectionStatus: status }),
       {
         onProgress: (progress) => set({ replayProgress: progress }),
-        onResetState: () =>
+        onResetState: () => {
+          clearAllEffectTimers();
           set({
             thoughts: [],
             actions: [],
+            visualEffects: [],
+            nodeBubbles: {},
+            compromisedCredNodes: [],
+            exfiltratedNodes: [],
+            tacticalCaption: null,
+            captionThinkingOpen: false,
+            unreadSiemCount: 0,
+            lastActivityTeam: null,
+            lastActivityAt: 0,
+            nextExpectedTeam: 'red',
             showPostMortem: false,
             lastError: null,
-          }),
+          });
+        },
       },
     );
     activeAdapter = adapter;
@@ -439,6 +662,9 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
         model: replay.model,
       },
       lastExportedReplay: replay,
+      visualEffects: [],
+      nodeBubbles: {},
+      captionThinkingOpen: false,
     });
     adapter.connect();
     if (options?.autoPlay) {
@@ -447,6 +673,25 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   },
 
   returnToLive: () => {
+    clearAllEffectTimers();
+    set({
+      state: null,
+      thoughts: [],
+      actions: [],
+      visualEffects: [],
+      nodeBubbles: {},
+      compromisedCredNodes: [],
+      exfiltratedNodes: [],
+      tacticalCaption: null,
+      captionThinkingOpen: false,
+      unreadSiemCount: 0,
+      selectedNodeId: null,
+      showPostMortem: false,
+      lastActivityTeam: null,
+      lastActivityAt: 0,
+      nextExpectedTeam: 'red',
+      lastError: null,
+    });
     if (get().backendAvailable) {
       get().connectWebSocket();
     } else {
@@ -463,13 +708,32 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
   },
 
   replaySeek: (index) => {
-    if (activeAdapter instanceof ReplayAdapter) activeAdapter.seek(index);
+    if (!(activeAdapter instanceof ReplayAdapter)) return;
+    get().clearVisualEffects();
+    const prog = activeAdapter.getProgress();
+    if (index >= prog.totalEvents - 1 && prog.playing) {
+      activeAdapter.pause();
+    }
+    suppressVisualEffects = true;
+    try {
+      activeAdapter.seek(index);
+    } finally {
+      suppressVisualEffects = false;
+    }
   },
 
   replayStep: (dir) => {
-    if (activeAdapter instanceof ReplayAdapter) {
-      if (dir === 1) activeAdapter.stepForward();
-      else activeAdapter.stepBackward();
+    if (!(activeAdapter instanceof ReplayAdapter)) return;
+    if (dir === 1) {
+      activeAdapter.stepForward();
+      return;
+    }
+    get().clearVisualEffects();
+    suppressVisualEffects = true;
+    try {
+      activeAdapter.stepBackward();
+    } finally {
+      suppressVisualEffects = false;
     }
   },
 
@@ -479,16 +743,34 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
 
   applyServerEvent: (event) => {
     const soundEnabled = get().soundEnabled;
+    if (!suppressVisualEffects) {
+      set({ lastServerEventAt: Date.now() });
+    }
 
     switch (event.type) {
       case 'state_snapshot': {
         const isFresh = event.data.tick === 0;
+        if (isFresh) {
+          clearAllEffectTimers();
+        }
+        const compromisedCredNodes = deriveCompromisedCredNodes(event.data);
+        const exfiltratedNodes = [...(event.data.exfiltrated_nodes ?? [])];
         set((s) => ({
           state: event.data,
+          compromisedCredNodes,
+          exfiltratedNodes,
           ...(isFresh
             ? {
                 thoughts: [],
                 actions: [],
+                visualEffects: [],
+                nodeBubbles: {},
+                tacticalCaption: null,
+                captionThinkingOpen: false,
+                unreadSiemCount: 0,
+                lastActivityTeam: null,
+                lastActivityAt: 0,
+                nextExpectedTeam: 'red',
                 showPostMortem: false,
                 selectedNodeId:
                   s.selectedNodeId && event.data.nodes[s.selectedNodeId]
@@ -519,20 +801,43 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       }
 
       case 'siem_log': {
-        if (event.data.severity === 'critical') {
+        if (event.data.severity === 'critical' && !suppressVisualEffects) {
           playAlertSound('critical', soundEnabled);
         }
+        const isCrisis = event.data.source.startsWith('GameMaster');
         set((s) => {
           if (!s.state) return s;
           if (s.state.siem_logs.some((e) => e.id === event.data.id)) return s;
           const nextLogs = [...s.state.siem_logs, event.data].slice(-200);
+          let nextCaption = s.tacticalCaption;
+          if (isCrisis) {
+            captionSeq += 1;
+            nextCaption = {
+              id: `cap-${captionSeq}`,
+              tick: event.data.tick,
+              team: 'system',
+              text: formatCrisisCaption(event.data, s.state.nodes),
+              targetNodeId: event.data.node_id,
+              ok: true,
+              mitreTechniqueId: event.data.mitre_technique,
+              thoughtId: null,
+              createdAt: Date.now(),
+            };
+          }
           return {
             state: {
               ...s.state,
               siem_logs: nextLogs,
             },
+            tacticalCaption: nextCaption,
+            unreadSiemCount:
+              !s.siemOpen && !suppressVisualEffects ? s.unreadSiemCount + 1 : s.unreadSiemCount,
           };
         });
+        if (isCrisis && !suppressVisualEffects) {
+          get().pushVisualEffects(mapEventToEffects(event, get().state));
+          get().pushNodeBubbles(mapEventToNodeBubbles(event, get().state));
+        }
         break;
       }
 
@@ -542,28 +847,112 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
           ...event.data,
           id: `thought-${thoughtSeq}`,
         };
+        const isRedOrBlue = event.data.team === 'red' || event.data.team === 'blue';
         set((s) => ({
           thoughts: [entry, ...s.thoughts].slice(0, 80),
+          ...(isRedOrBlue
+            ? {
+                lastActivityTeam: event.data.team as 'red' | 'blue',
+                lastActivityAt: Date.now(),
+                nextExpectedTeam: event.data.team === 'red' ? 'blue' : 'red',
+              }
+            : {}),
         }));
         break;
       }
 
       case 'agent_action': {
         actionSeq += 1;
-        const tick = get().state?.tick ?? 0;
+        captionSeq += 1;
+        const current = get();
+        const tick = current.state?.tick ?? 0;
+        const action = event.data;
         const entry: ActionEntry = {
-          ...event.data,
+          ...action,
           id: `action-${actionSeq}`,
           tick,
         };
-        set((s) => ({
-          actions: [entry, ...s.actions].slice(0, 120),
-        }));
+
+        // Link to corresponding thought for the compact thinking bubble
+        const linkedThought =
+          current.thoughts.find((t) => t.team === action.team && t.tick === tick) ??
+          current.thoughts.find(
+            (t) => t.team === action.team && Math.abs(t.tick - tick) <= 1,
+          ) ??
+          null;
+
+        const caption: TacticalCaption = {
+          id: `cap-${captionSeq}`,
+          tick,
+          team: action.team,
+          text: formatActionCaption(action, current.state?.nodes ?? {}),
+          tool: action.tool,
+          targetNodeId: action.target_node,
+          ok: action.ok,
+          mitreTechniqueId: action.mitre_technique_id,
+          thoughtId: linkedThought?.id ?? null,
+          createdAt: Date.now(),
+        };
+
+        set((s) => {
+          const credSet = new Set(s.compromisedCredNodes);
+          const exfilSet = new Set(s.exfiltratedNodes);
+          const args = action.args ?? {};
+          const targetId =
+            action.target_node ??
+            (typeof args.target_node === 'string'
+              ? args.target_node
+              : typeof args.node_id === 'string'
+                ? args.node_id
+                : null);
+
+          if (action.ok) {
+            if (action.tool === 'harvest_credentials') {
+              if (targetId) credSet.add(targetId);
+              for (const src of extractCredSourceNodes(action.details?.harvested)) {
+                credSet.add(src);
+              }
+            } else if (action.tool === 'revoke_credentials') {
+              if (targetId) credSet.delete(targetId);
+              for (const src of extractCredSourceNodes(action.details?.revoked)) {
+                credSet.delete(src);
+              }
+            } else if (action.tool === 'restore_host' || action.tool === 'restore_backup') {
+              if (targetId) {
+                credSet.delete(targetId);
+                exfilSet.delete(targetId);
+              }
+            } else if (action.tool === 'exfiltrate_data') {
+              if (targetId) exfilSet.add(targetId);
+            }
+          }
+
+          const isRedOrBlue = action.team === 'red' || action.team === 'blue';
+          return {
+            actions: [entry, ...s.actions].slice(0, 120),
+            compromisedCredNodes: Array.from(credSet),
+            exfiltratedNodes: Array.from(exfilSet),
+            tacticalCaption: caption,
+            ...(isRedOrBlue
+              ? {
+                  lastActivityTeam: action.team as 'red' | 'blue',
+                  lastActivityAt: Date.now(),
+                }
+              : {}),
+          };
+        });
+
+        if (!suppressVisualEffects) {
+          get().pushVisualEffects(mapEventToEffects(event, get().state));
+          get().pushNodeBubbles(mapEventToNodeBubbles(event, get().state));
+        }
         break;
       }
 
       case 'approval_requested': {
-        playAlertSound('hitl', soundEnabled);
+        if (!suppressVisualEffects) {
+          playAlertSound('hitl', soundEnabled);
+        }
         set((s) => {
           if (!s.state) return s;
           const exists = s.state.pending_approvals.some((r) => r.id === event.data.id);
@@ -592,7 +981,9 @@ export const useSimulationStore = create<SimulationStore>((set, get) => ({
       }
 
       case 'simulation_ended': {
-        playAlertSound('victory', soundEnabled);
+        if (!suppressVisualEffects) {
+          playAlertSound('victory', soundEnabled);
+        }
         set((s) => {
           if (!s.state) return { showPostMortem: true };
           return {

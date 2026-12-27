@@ -71,3 +71,17 @@ Développement structuré en 5 phases livrables et vérifiables. Aucune phase ne
 - [x] Capturer 3 visuels 1080p dans `docs/media/` via le navigateur intégré et publier le `README.md` vitrine en anglais (prêt pour validation finale & push v1.0 ; vidéo Hero MP4 optionnelle)
 
 **Critères d'acceptation** : CI verte, démo statique fonctionnelle sans backend (0 erreur console / 0 requête échouée), `README.md` vitrine complet avec captures 1080p, prêt pour validation finale avant commit/push.
+
+---
+
+## Phase 5 — Refonte UI "Canvas-First" & Animations Tactiques — Terminée
+- [x] Carte topologique plein écran `100vw × 100vh` (`1600×900`), zones `DMZ`/`INTERNAL`/`RESTRICTED` aérées, câbles Bézier épurés et badges persistants (clé compromise, EDR, CVE, ransomware)
+- [x] Barre supérieure remplacée par **3 îlots flottants** (`Contexte/Configuration`, `3 KPIs + Télémétrie`, `Pilotage/Crise/Bilan`) avec correctif `Heuristique (local)` sans `t/s` artificiel en Demo
+- [x] 2 tiroirs escamotables en overlay Glassmorphism fermés par défaut (`IA` à gauche avec point d'activité + `SIEM` à droite avec badge compteur d'alertes non lues)
+- [x] Couche d'animations vectorielles pilotée par événements (`scan_subnet`, `harvest_credentials`, `exploit_vulnerability`, `lateral_move`, `encrypt_node`, `exfiltrate_data`, `inspect_node_logs`, `isolate_host`, `patch_service`, `revoke_credentials`, `deploy_edr_rule`, `restore_host`, injections Maître du Jeu)
+- [x] Couche « Réseau Vivant » (paquets continus SVG `<animateMotion>`, bulles de détection éphémères 1/nœud, LEDs matérielles, halo `ANALYSE`)
+- [x] Inspection contextuelle flottante `NodeInspectorCard` + validation HITL ancrée directement sur le nœud (`NodeHitlBubble` avec anneau de compte à rebours)
+- [x] Pilule « Sous-titre tactique » 1 ligne (onde d'attente LLM, bouton `💭` thinking sans chevauchement, barre Replay minimaliste intégrée sur 1 ligne)
+- [x] Tests Vitest complétés (5 fichiers, 14/14 verts), vérification visuelle 1920×1080 sur build statique et mise à jour des 3 captures 1080p dans `docs/media/`
+
+**Critères d'acceptation** : backend & contrats 100 % inchangés, `ruff`/`pytest`/`typecheck`/`vitest`/`build` verts, captures 1080p validées sans chevauchement, poussé sur `origin/main` (déploiement auto GitHub Pages).

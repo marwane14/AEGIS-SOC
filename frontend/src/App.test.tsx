@@ -1,9 +1,20 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
+import { useSimulationStore } from './store/useSimulationStore';
 
-describe('App smoke test', () => {
-  it('renders TopCommandBar, War-Room, Topology, and SIEM panels cleanly', () => {
+describe('App Canvas-First shell', () => {
+  afterEach(() => {
+    useSimulationStore.setState({
+      warRoomOpen: false,
+      siemOpen: false,
+      selectedNodeId: null,
+      state: null,
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it('renders 3 floating top islands, closed-by-default IA/SIEM tabs, and opens drawers on click', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
@@ -54,10 +65,37 @@ describe('App smoke test', () => {
       },
     );
 
-    render(<App />);
-    expect(screen.getByText('AEGIS-SOC')).toBeInTheDocument();
+    await act(async () => {
+      render(<App />);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    // 3 floating top islands visible
+    expect(screen.getByLabelText('Contexte et configuration')).toBeInTheDocument();
+    expect(screen.getByLabelText('Indicateurs vitaux et télémétrie')).toBeInTheDocument();
+    expect(screen.getByLabelText('Lancer la simulation')).toBeInTheDocument();
+    expect(screen.getByText('AEGIS-SOC Command Center')).toBeInTheDocument();
+
+    // Drawers closed by default — only edge tabs visible
+    expect(screen.queryByRole('complementary', { name: 'Agent War-Room' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Flux SIEM / EDR' })).not.toBeInTheDocument();
+
+    const iaTab = screen.getByLabelText('Ouvrir le tiroir IA');
+    const siemTab = screen.getByLabelText('Ouvrir le tiroir SIEM');
+    expect(iaTab).toBeInTheDocument();
+    expect(siemTab).toBeInTheDocument();
+
+    // Open both glassmorphism overlay drawers on demand
+    fireEvent.click(iaTab);
+    fireEvent.click(siemTab);
     expect(screen.getByText('Agent War-Room')).toBeInTheDocument();
     expect(screen.getByText('Flux SIEM / EDR')).toBeInTheDocument();
-    expect(screen.getByText('AEGIS-SOC Command Center')).toBeInTheDocument();
+
+    // Close them cleanly
+    fireEvent.click(screen.getByLabelText('Fermer le tiroir IA'));
+    fireEvent.click(screen.getByLabelText('Fermer le tiroir SIEM'));
+    expect(screen.queryByText('Agent War-Room')).not.toBeInTheDocument();
+    expect(screen.queryByText('Flux SIEM / EDR')).not.toBeInTheDocument();
   });
 });

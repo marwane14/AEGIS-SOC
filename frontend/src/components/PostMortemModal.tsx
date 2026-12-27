@@ -1,11 +1,21 @@
 import { Download, RotateCcw, Shield, Trophy, X } from 'lucide-react';
+import { isHeuristicMode } from '../types/effects';
 import { downloadTextFile, useSimulationStore } from '../store/useSimulationStore';
 
 export function PostMortemModal() {
-  const { state, showPostMortem, setShowPostMortem, startSimulation } = useSimulationStore();
+  const {
+    state,
+    adapterMode,
+    replayMeta,
+    showPostMortem,
+    setShowPostMortem,
+    startSimulation,
+  } = useSimulationStore();
   const report = state?.postmortem;
 
   if (!showPostMortem || !report) return null;
+
+  const heuristic = isHeuristicMode(adapterMode, state, replayMeta);
 
   const winnerColor =
     report.winner === 'blue'
@@ -15,14 +25,12 @@ export function PostMortemModal() {
         : 'border-amber-500/50 bg-amber-500/15 text-amber-200';
 
   const uniqueMitre = Array.from(
-    new Map(
-      report.mitre_techniques.map((obs) => [obs.technique_id, obs]),
-    ).values(),
+    new Map(report.mitre_techniques.map((obs) => [obs.technique_id, obs])).values(),
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-slate-700/70 bg-[#0B1120] shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-4 backdrop-blur-md">
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-slate-700/65 bg-[#0B1120]/95 shadow-[0_24px_72px_rgba(0,0,0,0.75)] backdrop-blur-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-700/50 px-5 py-3.5">
           <div className="flex items-center gap-2.5">
@@ -38,7 +46,7 @@ export function PostMortemModal() {
             type="button"
             onClick={() => setShowPostMortem(false)}
             aria-label="Fermer le débriefing"
-            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white cursor-pointer"
+            className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -46,7 +54,7 @@ export function PostMortemModal() {
 
         {/* Content */}
         <div className="flex-1 space-y-4 overflow-y-auto p-5">
-          <div className={`flex items-center justify-between rounded-lg border p-4 ${winnerColor}`}>
+          <div className={`flex items-center justify-between rounded-xl border p-4 ${winnerColor}`}>
             <div>
               <div className="font-mono text-xs uppercase tracking-wider opacity-80">Vainqueur</div>
               <div className="mt-0.5 text-xl font-bold uppercase">{report.winner} TEAM</div>
@@ -58,38 +66,58 @@ export function PostMortemModal() {
             </div>
           </div>
 
-          <div className="grid grid-cols-4 gap-2.5 font-mono">
-            <div className="rounded-md border border-slate-800 bg-[#070B14] p-3">
+          <div className="grid grid-cols-2 gap-2.5 font-mono sm:grid-cols-4">
+            <div className="rounded-xl border border-slate-800 bg-[#070B14]/85 p-3">
               <div className="text-[10px] uppercase text-slate-400">SLA final</div>
               <div className="mt-1 text-base font-bold text-emerald-400">
                 {report.final_metrics.sla_percent.toFixed(1)}%
               </div>
             </div>
-            <div className="rounded-md border border-slate-800 bg-[#070B14] p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#070B14]/85 p-3">
               <div className="text-[10px] uppercase text-slate-400">Pertes €</div>
               <div className="mt-1 text-base font-bold text-amber-300">
                 {Math.round(report.final_metrics.financial_loss_eur).toLocaleString('fr-FR')} €
               </div>
             </div>
-            <div className="rounded-md border border-slate-800 bg-[#070B14] p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#070B14]/85 p-3">
               <div className="text-[10px] uppercase text-slate-400">MTTD / MTTR</div>
               <div className="mt-1 text-sm font-bold text-slate-200">
                 {report.final_metrics.mttd_seconds ?? '—'}s /{' '}
                 {report.final_metrics.mttr_seconds ?? '—'}s
               </div>
             </div>
-            <div className="rounded-md border border-slate-800 bg-[#070B14] p-3">
+            <div className="rounded-xl border border-slate-800 bg-[#070B14]/85 p-3">
               <div className="text-[10px] uppercase text-slate-400">Impact Nœuds</div>
-              <div className="mt-1 text-[11px] text-slate-300">
+              <div className="mt-1 whitespace-nowrap text-[11px] text-slate-300">
                 <span className="text-rose-400">{report.nodes_compromised_total} comp.</span> ·{' '}
-                <span className="text-fuchsia-300">{report.nodes_encrypted_total} chif.</span> ·{' '}
+                <span className="text-rose-300">{report.nodes_encrypted_total} chif.</span> ·{' '}
                 <span className="text-cyan-300">{report.nodes_contained_total} isol.</span>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-lg border border-slate-800 bg-[#070B14] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800/90 bg-[#070B14]/70 px-3.5 py-2 font-mono text-[10.5px] text-slate-400">
+            <span>
+              Moteur :{' '}
+              <strong className="text-slate-200">
+                {heuristic
+                  ? 'Heuristique (local)'
+                  : `${replayMeta?.provider ?? state?.mode}/${replayMeta?.model ?? 'llm'}`}
+              </strong>
+            </span>
+            {!heuristic && (
+              <span>
+                Appels {report.final_metrics.llm_calls_used}/{report.final_metrics.llm_calls_max} ·{' '}
+                {report.final_metrics.total_tokens.toLocaleString('fr-FR')} tok
+                {report.final_metrics.avg_tokens_per_sec > 0
+                  ? ` · ${report.final_metrics.avg_tokens_per_sec.toFixed(1)} t/s`
+                  : ''}
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-slate-800 bg-[#070B14]/85 p-3">
               <h3 className="mb-2 flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase text-rose-300">
                 <Shield className="h-3.5 w-3.5" /> Techniques MITRE ATT&amp;CK
               </h3>
@@ -100,18 +128,18 @@ export function PostMortemModal() {
                   {uniqueMitre.map((obs) => (
                     <div
                       key={obs.technique_id}
-                      className="flex items-center justify-between rounded bg-slate-900/70 px-2 py-1 font-mono text-[10.5px]"
+                      className="flex items-center justify-between gap-2 rounded-lg bg-slate-900/70 px-2.5 py-1.5 font-mono text-[10px]"
                     >
-                      <span className="text-rose-300 font-semibold">{obs.technique_id}</span>
-                      <span className="truncate px-2 text-slate-300">{obs.technique_name}</span>
-                      <span className="text-slate-500">{obs.phase}</span>
+                      <span className="shrink-0 font-semibold text-rose-300">{obs.technique_id}</span>
+                      <span className="min-w-0 flex-1 truncate text-slate-200">{obs.technique_name}</span>
+                      <span className="shrink-0 whitespace-nowrap text-slate-500">{obs.phase}</span>
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            <div className="max-h-56 overflow-y-auto rounded-lg border border-slate-800 bg-[#070B14] p-3">
+            <div className="max-h-64 overflow-y-auto rounded-xl border border-slate-800 bg-[#070B14]/85 p-3">
               <h3 className="mb-2 font-mono text-[11px] font-semibold uppercase text-cyan-300">
                 Frise des décisions clés
               </h3>
@@ -132,7 +160,7 @@ export function PostMortemModal() {
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between border-t border-slate-700/50 bg-[#070B14] px-5 py-3">
+        <div className="flex items-center justify-between border-t border-slate-700/50 bg-[#070B14]/90 px-5 py-3">
           <div className="flex gap-2">
             <button
               type="button"
@@ -143,7 +171,7 @@ export function PostMortemModal() {
                   'text/markdown',
                 )
               }
-              className="flex items-center gap-1.5 rounded border border-slate-700/70 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full border border-slate-700/70 bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500/50 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" /> Export Markdown
             </button>
@@ -156,7 +184,7 @@ export function PostMortemModal() {
                   'application/json',
                 )
               }
-              className="flex items-center gap-1.5 rounded border border-slate-700/70 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-cyan-500/50 cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full border border-slate-700/70 bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition hover:border-cyan-500/50 cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" /> Export JSON
             </button>
@@ -164,7 +192,7 @@ export function PostMortemModal() {
           <button
             type="button"
             onClick={() => startSimulation(report.scenario_id)}
-            className="flex items-center gap-1.5 rounded border border-cyan-500/50 bg-cyan-500/15 px-3.5 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+            className="flex items-center gap-1.5 rounded-full border border-cyan-500/50 bg-cyan-500/18 px-4 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-500/28 cursor-pointer"
           >
             <RotateCcw className="h-3.5 w-3.5" /> Relancer
           </button>

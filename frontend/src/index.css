@@ -37,16 +37,27 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: rgba(11, 17, 32, 0.6);
+  background: rgba(11, 17, 32, 0.45);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(148, 163, 184, 0.2);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.38);
+  background: rgba(148, 163, 184, 0.36);
+}
+
+/* Subtle Linear-Dark dot + hairline grid */
+.bg-tactical-grid {
+  background-color: #070B14;
+  background-image:
+    radial-gradient(circle at 50% 42%, rgba(6, 182, 212, 0.055), transparent 58%),
+    radial-gradient(circle, rgba(148, 163, 184, 0.14) 1px, transparent 1px),
+    linear-gradient(to right, rgba(148, 163, 184, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.025) 1px, transparent 1px);
+  background-size: 100% 100%, 40px 40px, 40px 40px, 40px 40px;
 }
 
 /* Animated network link traffic flow */
@@ -60,18 +71,32 @@
 }
 
 .animate-link-flow {
+  stroke-dasharray: 5 7;
+  animation: linkFlow 1.6s linear infinite;
+}
+
+@keyframes siphonFlow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-siphon-flow {
   stroke-dasharray: 6 6;
-  animation: linkFlow 1.4s linear infinite;
+  animation: siphonFlow 0.75s linear infinite;
 }
 
 @keyframes nodePulseRed {
   0%, 100% {
-    opacity: 0.45;
+    opacity: 0.4;
     transform: scale(1);
   }
   50% {
-    opacity: 0.9;
-    transform: scale(1.06);
+    opacity: 0.92;
+    transform: scale(1.045);
   }
 }
 
@@ -81,9 +106,245 @@
   animation: nodePulseRed 1.8s ease-in-out infinite;
 }
 
-.bg-tactical-grid {
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
-  background-size: 32px 32px;
+/* Impact shake for exploit_vulnerability */
+@keyframes nodeShake {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+  12% {
+    transform: translate(-5px, 2px);
+  }
+  24% {
+    transform: translate(5px, -2px);
+  }
+  36% {
+    transform: translate(-4px, -1px);
+  }
+  48% {
+    transform: translate(4px, 2px);
+  }
+  62% {
+    transform: translate(-2px, 1px);
+  }
+  78% {
+    transform: translate(2px, -1px);
+  }
+}
+
+.animate-node-shake {
+  animation: nodeShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) 2;
+}
+
+/* Expanding circular radar / shockwave */
+@keyframes radarExpand {
+  0% {
+    transform: scale(0.15);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+.animate-radar-expand {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: radarExpand 1.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Vertical cyan forensic scanner sweep */
+@keyframes scanBeamY {
+  0% {
+    transform: translateY(-42px);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(38px);
+    opacity: 1;
+  }
+  88% {
+    transform: translateY(-42px);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(38px);
+    opacity: 0;
+  }
+}
+
+.animate-scan-beam {
+  animation: scanBeamY 2.0s ease-in-out forwards;
+}
+
+/* Float upward and fade (patch shield checkmark, escaping key) */
+@keyframes floatUpFade {
+  0% {
+    transform: translateY(6px) scale(0.85);
+    opacity: 0;
+  }
+  20% {
+    transform: translateY(-8px) scale(1.06);
+    opacity: 1;
+  }
+  75% {
+    transform: translateY(-34px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-54px) scale(0.92);
+    opacity: 0;
+  }
+}
+
+.animate-float-up {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: floatUpFade 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Armored bracket clamp inward for isolate_host */
+@keyframes clampScale {
+  0% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(0.98);
+    opacity: 1;
+  }
+  45% {
+    transform: scale(1.0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.0);
+    opacity: 0;
+  }
+}
+
+.animate-clamp-in {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: clampScale 1.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Subtle rotating dashed thinking halo */
+@keyframes slowSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-slow-spin {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: slowSpin 9s linear infinite;
+}
+
+/* 3-bar wave indicator for live LLM thinking pill */
+@keyframes thinkingBar {
+  0%, 100% {
+    transform: scaleY(0.35);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-thinking-bar {
+  transform-origin: bottom;
+  animation: thinkingBar 1.05s ease-in-out infinite;
+}
+
+/* Living Network — Hardware activity LEDs on node cards */
+@keyframes ledBlinkSlow {
+  0%, 100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes ledBlinkMedium {
+  0%, 100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes ledBlinkFast {
+  0%, 100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.animate-led-slow {
+  animation: ledBlinkSlow 2.6s ease-in-out infinite;
+}
+
+.animate-led-medium {
+  animation: ledBlinkMedium 1.2s ease-in-out infinite;
+}
+
+.animate-led-fast {
+  animation: ledBlinkFast 0.48s ease-in-out infinite;
+}
+
+/* Living Network — Ephemeral detection bubble above nodes */
+@keyframes nodeBubblePopFade {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% + 6px)) scale(0.88);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(-50%, -100%) scale(1);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, -100%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 6px)) scale(0.96);
+  }
+}
+
+.animate-node-bubble {
+  animation: nodeBubblePopFade 4s ease-out forwards;
+}
+
+/* Living Network — Animated dashed focus halo during Live/Replay analysis */
+@keyframes thinkingHaloPulse {
+  0% {
+    stroke-dashoffset: 0;
+    opacity: 0.55;
+  }
+  50% {
+    stroke-dashoffset: 18;
+    opacity: 0.95;
+  }
+  100% {
+    stroke-dashoffset: 36;
+    opacity: 0.55;
+  }
+}
+
+.animate-thinking-halo {
+  animation: thinkingHaloPulse 2.4s linear infinite;
 }

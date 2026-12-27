@@ -9,7 +9,8 @@
 - **Phase 2 : Interface SOC Tactique Temps Réel (Frontend Core)** → **Terminée, vérifiée et poussée sur GitHub**
 - **Phase 3 : Orchestration Multi-Agents Ollama Live (`gemma4:12b` / `qwen3.5:4b`)** → **Terminée, vérifiée et poussée sur GitHub (`origin/main`)**
 - **Phase 4 : Mode Web Demo Standalone, CI/CD, Launchers & Vitrine GitHub** → **Terminée, vérifiée et poussée sur GitHub (`origin/main`)**
-- **Prochaine étape immédiate** : Activer GitHub Pages (`Settings → Pages → Source: GitHub Actions`) si ce n'est pas encore fait, et vérifier les badges CI / Live Demo en ligne.
+- **Phase 5 : Refonte UI "Canvas-First" & Animations Tactiques** → **Terminée, vérifiée et poussée sur GitHub (`origin/main`)**
+- **Prochaine étape immédiate** : Vérifier le pipeline CI et le déploiement automatique GitHub Pages sur `https://marwane14.github.io/AEGIS-SOC/`.
 
 ---
 
@@ -129,6 +130,28 @@
   - Frontend : `npm run typecheck` (0 erreur), `npm run test` (**4 fichiers, 8/8 verts** dont 3 nouveaux tests `StandaloneDemoAdapter`), `npm run build` OK (`dist/replays/` vérifié : `manifest.json` + 2 replays).
   - Syntaxe YAML (`ci.yml`, `deploy-pages.yml`, `docker-compose.yml`) et PowerShell (`start.ps1`) validée.
   - Inspection visuelle `vite preview` (sans backend) : **0 erreur console**, **0 requête réseau échouée**, lecture des 2 replays `gemma4:12b` + mode Demo interactif + injection de crise + Override Tactique vérifiés.
+
+## Ce qui a été livré en Phase 5 (Vérifié)
+- **Refonte UI complète "Canvas-First" (`100vw × 100vh`)** sans aucune modification du backend, des contrats WebSocket, de `StandaloneEngine.ts` ni des fichiers Replay :
+  - **Scène plein écran 16:9 aérée** (`TopologyCanvas.tsx`, `utils/topologyLayout.ts`) : 3 zones espacées (`DMZ`, `INTERNAL`, `RESTRICTED`), liens Bézier propres avec icône `✕` discrète sur liens coupés (plus de tags `BLOCKED`), cartes de nœuds `228×84` avec micro-badges persistants (clé compromise, bouclier EDR, CVE ouverte, cadenas chiffré + texture hachurée).
+  - **3 îlots flottants supérieurs** (`FloatingTopBar.tsx`) : îlot gauche (`AEGIS-SOC · Scénario · Mode` → popover **Configuration**), îlot central (`DEFCON`, `SLA %` + jauge, `Pertes €` → popover **Télémétrie**), îlot droit (`Play/Pause`, `Reset`, `1x/2x`, `⚡ Crise`, `Bilan`).
+  - **Correctif télémétrie** (`isHeuristicMode` dans `types/effects.ts`) : en mode heuristique (`STATIC DEMO`), affiche **`Heuristique (local)`** sans débit `t/s` artificiel ; réserve `t/s` et tokens aux modes LLM / Replays LLM.
+  - **2 tiroirs latéraux escamotables en overlay Glassmorphism** fermés par défaut : onglet gauche `IA` (point lumineux animé Red/Blue) dépliant `AgentWarRoom` + matrice MITRE ; onglet droit `SIEM` (badge compteur d'alertes non lues + pastille HITL ambre) dépliant `SiemHitlPanel`.
+  - **Couche d'effets visuels pilotée par événements** (`types/effects.ts`, `TacticalEffectsLayer.tsx`, `useSimulationStore.ts`) : file éphémère auto-expirée et nettoyée sur `reset` / `replaySeek`, couvrant les 15 outils (radar ambre `scan_subnet`, cadenas brisé + clé rouge `harvest_credentials`, éclair + *shake* `exploit_vulnerability`, comète rouge sur câble `lateral_move`, anneau + cadenas `encrypt_node`, siphon `C2` continu `exfiltrate_data`, faisceau scanner cyan `inspect_node_logs`, crochets bouclier `isolate_host`, onde verte + bouclier ✓ `patch_service`, purge clé cyan `revoke_credentials`, onde `deploy_edr_rule`, barre `restore_host`, alerte éclair ambre Maître du Jeu).
+  - **Inspection contextuelle & HITL ancrés sur le nœud** : `NodeInspectorCard.tsx` flottant à côté du nœud cliqué (6 overrides tactiques + badges actifs) et `NodeHitlBubble.tsx` ambre avec anneau de compte à rebours et boutons `[✓]` / `[✕]` directement au-dessus du nœud ciblé.
+  - **Pilule « Sous-titre tactique » en bas au centre** (`TacticalCaptionBar.tsx`) : 1 ligne claire, onde animée `Red Team réfléchit…` / `Blue Team analyse…` pendant l'attente LLM live, bouton `💭` ouvrant le bloc `thinking` complet sans chevauchement (`50,85 px` d'écart mesuré sous `Active Directory`), et barre Replay minimaliste intégrée avec sélection rapide des 2 replays `gemma4:12b`.
+  - **Suppressions propres** : `TopCommandBar.tsx`, `NodeInspectorDrawer.tsx`, `ReplayTimelineBar.tsx`.
+  - **Correctifs issus de l'inspection 1920×1080** : zones légèrement relevées + bulle `thinking` horizontale (`w-[680px]`, `max-h-24`), `returnToLive()` réinitialise proprement vers l'écran d'accueil, `PostMortemModal` élargie (`max-w-4xl`, `Impact Nœuds` et `T1190` sur 1 ligne sans troncature), garde `replaySeek` pausant avant saut à l'index final pour éliminer une race `ReplayAdapter`.
+- **Captures vitrine 1080p actualisées** dans `docs/media/` (`hero-war-room.png`, `fintech-inspector-hitl.png`, `postmortem-report.png`).
+- **Couche polish « Réseau Vivant » ajoutée (100 % frontend, 60 FPS sans re-render par frame)** :
+  - **Trafic continu natif SVG `<animateMotion>`** (`TopologyCanvas.tsx`, `TacticalEffectsLayer.tsx`) : micro-paquets cyan/émeraude variés sur liens sains, paquets rouges rapides sur liens `COMPROMISED` / `ENCRYPTED`, arrêt net sur tout lien bloqué / `CONTAINED` / `OFFLINE`, et flux `C2` continu en exfiltration.
+  - **Micro-bulles flottantes de détection** (`NodeAlertBubbles.tsx`, `types/effects.ts`, `useSimulationStore.ts`) : strictement **1 bulle par nœud** (~4 s, pop + fondu GPU CSS) déclenchée par les actions clés (`📡 Scan détecté`, `🔓 Identifiants volés`, `⚠️ Faille exploitée !`, `🔍 Intrusion trouvée !`, `✓ Ras / Sain`, `🛡️ Isolé`, `🛡️ Règle EDR`, `✅ Patché`, `🔑 Accès révoqués`, `⚡ Crise injectée !`), masquée si une bulle HITL occupe le même nœud.
+  - **Micro-vie matérielle & focus d'analyse** : 2 mini-LEDs d'activité par carte (vert lent / ambre moyen / rouge rapide / éteint si `OFFLINE` ou `CONTAINED`) + halo dashed animé et micro-pastille `RED ANALYSE` / `BLUE ANALYSE` sous le nœud actif en mode Live ou Replay.
+  - **Correctif responsive Replay** (`TacticalCaptionBar.tsx`) : barre Replay forcée sur 1 seule ligne (`flex-nowrap` + slider adaptatif).
+- **Vérifications finales** :
+  - Backend (inchangé) : `uv run ruff check .` (0 erreur), `uv run pytest` (**28/28 verts**).
+  - Frontend : `npm run typecheck` (0 erreur), `npm run test` (**5 fichiers, 14/14 verts**), `npm run build` OK (`dist/replays/` embarque `manifest.json` + 2 replays `gemma4:12b`).
+  - Inspection visuelle 1920×1080 (`vite preview` sans backend) : **0 erreur console**, **0 requête réseau échouée**, **33** paquets `<animateMotion>` actifs au démarrage (0 sur liens coupés), bulles sans chevauchement (`156 px` sous `Active Directory` sur la nouvelle capture vitrine `docs/media/hero-war-room.png`).
 
 ## Points ouverts / Prérequis avant publication
 1. Activer GitHub Pages sur le dépôt (`Settings → Pages → Build and deployment → Source: GitHub Actions`) si ce n'est pas encore activé.
